@@ -8,7 +8,6 @@
 
 use alloc::vec::Vec;
 
-use crate::sha256::sha256;
 
 const CHARSET: &[u8; 32] = b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 
@@ -20,8 +19,10 @@ pub struct RawInvoice {
     pub hrp: Vec<u8>,
     /// 5-bit words covered by the signature (everything before the `p` field).
     pub signed_words: Vec<u8>,
-    /// 32-byte digest that the invoice signature signs.
-    pub digest: [u8; 32],
+    /// The exact byte string the invoice signature signs:
+    /// `hrp || words_to_bytes(signed_words)`. Hash it with sha256 to get the
+    /// digest handed to `secp256k1_recover`.
+    pub message: Vec<u8>,
     /// Compact signature (64 bytes) + recovery id (1 byte, 0..=3).
     pub signature: [u8; 65],
     pub payment_hash: [u8; 32],
@@ -48,7 +49,7 @@ fn charset_value(c: u8) -> Option<u8> {
 }
 
 fn polymod(values: &[u8]) -> u32 {
-    const GEN: [u32; 5] = [0x3b6a_57b2, 0x2650_8e6d, 0x1ea1_19a8, 0x3f6a_0f74, 0x3300_eb38];
+    const GEN: [u32; 5] = [0x3b6a_57b2, 0x2650_8e6d, 0x1ea1_19fa, 0x3d42_33dd, 0x2a14_62b3];
     let mut chk: u32 = 1;
     for &v in values {
         let top = chk >> 25;
@@ -83,6 +84,24 @@ fn words_to_bytes(words: &[u8]) -> Result<Vec<u8>, ParseError> {
         return Err(ParseError::Malformed);
     }
     Ok(out)
+}
+
+
+/// Like `words_to_bytes` but drops any trailing bits instead of requiring
+/// them to be zero. Used for the padded signing message.
+fn words_to_bytes_lenient(words: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(words.len() * 5 / 8);
+    let mut acc: u32 = 0;
+    let mut bits: u32 = 0;
+    for &w in words {
+        acc = (acc << 5) | ((w & 31) as u32);
+        bits += 5;
+        while bits >= 8 {
+            bits -= 8;
+            out.push(((acc >> bits) & 0xff) as u8);
+        }
+    }
+    out
 }
 
 fn words_to_u64(words: &[u8]) -> Result<u64, ParseError> {
@@ -132,12 +151,13 @@ fn parse_hrp_amount(hrp: &[u8]) -> Result<(Option<u64>, usize), ParseError> {
     let digits = &hrp[digits_start..i];
 
     // 10^11 msat per BTC, scaled by the multiplier.
+    // 1 BTC = 10^11 msat; scale by the SI prefix in the HRP.
     let (scale_num, scale_den): (u128, u128) = match mutiplier {
-        0 => (100_000_000_000, 1), // 1 BTC = 10^11 msat
+        0 => (100_000_000_000, 1),
         b'm' => (100_000_000, 1),
-        b'u' => (100, 1),
-        b'n' => (1, 10),
-        b'p' => (1, 10_000),
+        b'u' => (100_000, 1),
+        b'n' => (100, 1),
+        b'p' => (1, 10),
         _ => return Err(ParseError::Malformed),
     };
     if mutiplier != 0 {
@@ -221,33 +241,34 @@ pub fn parse(invoice: &[u8]) -> Result<RawInvoice, ParseError> {
     for &b in hrp {
         check_input.push(b & 31);
     }
-    check_input.push(0);
     check_input.extend_from_slice(&data);
     if polymod(&check_input) != 1 {
         return Err(ParseError::BadChecksum);
     }
 
-    // Drop the 6 checksum words.
-    let words = &data[..data.len() - 6];
-    if words.len() < 7 + 3 + SIG_WORDS {
+    // Drop the 6 checksum words. The last 104 words of what remains are the
+    // signature (no tag header); everything before them is timestamp + fields.
+    let all = &data[..data.len() - 6];
+    if all.len() < 7 + SIG_WORDS {
         return Err(ParseError::Malformed);
     }
+    let sig_at = all.len() - SIG_WORDS;
+    let words = &all[..sig_at];
 
     // Timestamp: first 7 words (35 bits).
     let timestamp = words_to_u64(&words[..7])?;
 
-    // Walk tagged fields until the signature field ('p', type 1).
+    // Walk the tagged fields.
     let mut payment_hash: Option<[u8; 32]> = None;
     let mut description_hash: Option<[u8; 32]> = None;
     let mut node_pubkey: Option<[u8; 33]> = None;
     let mut expiry: u64 = 3600;
-    let mut sig_start: Option<usize> = None;
     let mut i = 7;
     while i < words.len() {
-        let ty = words[i];
         if i + 3 > words.len() {
             return Err(ParseError::Malformed);
         }
+        let ty = words[i];
         let len = (words[i + 1] as usize) * 32 + (words[i + 2] as usize);
         let body_start = i + 3;
         let body_end = body_start.checked_add(len).ok_or(ParseError::Malformed)?;
@@ -255,14 +276,6 @@ pub fn parse(invoice: &[u8]) -> Result<RawInvoice, ParseError> {
             return Err(ParseError::Malformed);
         }
         let body = &words[body_start..body_end];
-        if ty == 1 && len == SIG_WORDS {
-            // The signature is a `p` field of 104 words placed last.
-            if body_end != words.len() {
-                return Err(ParseError::Malformed);
-            }
-            sig_start = Some(i);
-            break;
-        }
         match ty {
             1 => {
                 // p: payment hash (32 bytes)
@@ -304,13 +317,15 @@ pub fn parse(invoice: &[u8]) -> Result<RawInvoice, ParseError> {
         }
         i = body_end;
     }
+    if i != words.len() {
+        return Err(ParseError::Malformed);
+    }
 
-    let sig_at = sig_start.ok_or(ParseError::Malformed)?;
     let payment_hash = payment_hash.ok_or(ParseError::Malformed)?;
-    let signed_words = words[..sig_at].to_vec();
+    let signed_words = words.to_vec();
 
     // Signature: 104 words -> 65 bytes.
-    let sig_bytes = words_to_bytes(&words[sig_at + 3..sig_at + 3 + SIG_WORDS])?;
+    let sig_bytes = words_to_bytes(&all[sig_at..])?;
     if sig_bytes.len() != 65 {
         return Err(ParseError::Malformed);
     }
@@ -321,18 +336,27 @@ pub fn parse(invoice: &[u8]) -> Result<RawInvoice, ParseError> {
     }
 
     // Digest = sha256(hrp || words_to_bytes(signed_words)).
-    let signed_bytes = words_to_bytes(&signed_words)?;
+    // BOLT11 pads the data part with zero words before hashing: one zero word,
+    // plus a second when the overhang is under 3 bits. Any bits left over
+    // after the last full byte are dropped.
+    let mut padded = signed_words.clone();
+    let overhang = (padded.len() * 5) % 8;
+    if overhang > 0 {
+        padded.push(0);
+        if overhang < 3 {
+            padded.push(0);
+        }
+    }
+    let signed_bytes = words_to_bytes_lenient(&padded);
     let mut msg = Vec::with_capacity(hrp.len() + signed_bytes.len());
     msg.extend_from_slice(hrp);
     msg.extend_from_slice(&signed_bytes);
-    let digest = sha256(&msg);
-
     let (msat, _) = parse_hrp_amount(hrp)?;
 
     Ok(RawInvoice {
         hrp: hrp.to_vec(),
         signed_words,
-        digest,
+        message: msg,
         signature,
         payment_hash,
         msat,

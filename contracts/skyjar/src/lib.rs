@@ -507,16 +507,16 @@ impl Skyjar {
     }
 
     pub fn settle_order(env: Env, order_id: u64) -> Result<(), Error> {
-        let mut_order = get_order(&env, order_id)?;
-        mut_order.seller.require_auth();
-        if mut_order.state != EscrowState::Open {
+        let mut record = get_order(&env, order_id)?;
+        record.seller.require_auth();
+        if record.state != EscrowState::Open {
             return Err(Error::AlreadySettled);
         }
-        mut_order.state = EscrowState::Settled;
-        set_persistent(&env, &DataKey::Order(order_id), &mut_order);
+        record.state = EscrowState::Settled;
+        set_persistent(&env, &DataKey::Order(order_id), &record);
         let token = Self::token(env.clone());
-        payout(&env, &token, &mut_order.seller, mut_order.amount + mut_order.bond);
-        env.events().publish((Symbol::new(&env, "order_settled"), order_id), mut_order.amount);
+        payout(&env, &token, &record.seller, record.amount + record.bond);
+        env.events().publish((Symbol::new(&env, "order_settled"), order_id), record.amount);
         Ok(())
     }
 
@@ -615,7 +615,7 @@ fn payout(env: &Env, token: &Address, to: &Address, amount: i128) {
 }
 
 fn sha256_bytes(env: &Env, data: &Bytes) -> BytesN<32> {
-    let raw: Vec<u8> = data.to_allocvec();
+    let raw: Vec<u8> = data.to_alloc_vec();
     let digest = sha256::sha256(&raw);
     BytesN::from_array(env, &digest)
 }
@@ -628,7 +628,7 @@ fn sha256_hash(env: &Env, preimage: &BytesN<32>) -> BytesN<32> {
 /// Verify a BOLT11 invoice: parse it, recover the signing node key through the
 /// host, check it against the `n` field when present, and return the fields.
 fn verify_invoice(env: &Env, invoice: &Bytes) -> Result<InvoiceInfo, Error> {
-    let raw = invoice.to_allocvec();
+    let raw = invoice.to_alloc_vec();
     let parsed = bolt11::parse(&raw).map_err(|e| match e {
         bolt11::ParseError::BadChecksum => Error::InvoiceBadChecksum,
         _ => Error::InvoiceMalformed,
@@ -656,22 +656,23 @@ fn verify_invoice(env: &Env, invoice: &Bytes) -> Result<InvoiceInfo, Error> {
 }
 
 fn recover_node(env: &Env, invoice: &Bytes) -> Result<BytesN<33>, Error> {
-    let raw = invoice.to_allocvec();
+    let raw = invoice.to_alloc_vec();
     let parsed = bolt11::parse(&raw).map_err(|_| Error::InvoiceMalformed)?;
     Ok(BytesN::from_array(env, &recover_pubkey(env, &parsed)?))
 }
 
 /// Recover the compressed secp256k1 node pubkey from a parsed invoice.
 fn recover_pubkey(env: &Env, parsed: &bolt11::RawInvoice) -> Result<[u8; 33], Error> {
-    let digest = Bytes::from_array(env, &parsed.digest);
-    let sig = Bytes::from_slice(env, &parsed.signature[..64]);
+    let mut sig_arr = [0u8; 64];
+    sig_arr.copy_from_slice(&parsed.signature[..64]);
+    let sig: BytesN<64> = BytesN::from_array(env, &sig_arr);
     let recid = parsed.signature[64] as u32;
-    let recovered = env
-        .crypto()
-        .secp256k1_recover(&digest, &sig, recid)
-        .map_err(|_| Error::InvoiceBadSignature)?;
-    let bytes = recovered.to_allocvec();
-    if bytes.len() != 65 || bytes[0] != 0x04 {
+    let message = Bytes::from_slice(env, &parsed.message);
+    let digest = env.crypto().sha256(&message);
+    let recovered = env.crypto().secp256k1_recover(&digest, &sig, recid);
+    let mut bytes = [0u8; 65];
+    recovered.copy_into_slice(&mut bytes);
+    if bytes[0] != 0x04 {
         return Err(Error::InvoiceBadSignature);
     }
     let mut out = [0u8; 33];
@@ -682,7 +683,7 @@ fn recover_pubkey(env: &Env, parsed: &bolt11::RawInvoice) -> Result<[u8; 33], Er
 
 /// Parse `skyjar:v1:<receiver>:<msat_per_usdc>` from UTF-8 terms bytes.
 fn parse_terms(env: &Env, terms: &Bytes) -> Result<(Address, u64), Error> {
-    let raw = terms.to_allocvec();
+    let raw = terms.to_alloc_vec();
     let text = core::str::from_utf8(&raw).map_err(|_| Error::TermsMalformed)?;
     let mut parts = text.split(':');
     if parts.next() != Some("skyjar") || parts.next() != Some("v1") {
