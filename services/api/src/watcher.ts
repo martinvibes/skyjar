@@ -72,11 +72,18 @@ export async function handleProviderEvent(ev: ProviderEvent): Promise<void> {
     case "received": {
       const inst = db.instants.get(hash);
       if (!inst || inst.state === "delivered") return;
-      const res = await contractWrites.deliver(hash, inst.receiver, BigInt(inst.amount));
+      try {
+        const res = await contractWrites.deliver(hash, inst.receiver, BigInt(inst.amount));
+        inst.deliverTxHash = res.txHash;
+        addEvent("instant.delivered", hash, res.txHash);
+      } catch (err) {
+        // AlreadyDelivered: someone called claim_unpaid first and the
+        // receiver was already paid from the deposit. Nothing left to do.
+        if (!/AlreadyDelivered|Error\(Contract, #33\)/.test((err as Error).message)) throw err;
+        addEvent("instant.already_delivered", hash, "claim_unpaid");
+      }
       inst.state = "delivered";
-      inst.deliverTxHash = res.txHash;
       db.instants.put(inst);
-      addEvent("instant.delivered", hash, res.txHash);
       return;
     }
     default:

@@ -161,6 +161,15 @@ export class Skyjar {
     return this.call("POST", `/v1/requests/${id}/claim`, { secret });
   }
 
+  /**
+   * Catch-the-cheat: with the receipt (invoice + revealed preimage + terms),
+   * anyone can make the contract pay the receiver what they are owed plus a
+   * 10% bonus from the provider's deposit, if the provider never delivered.
+   */
+  claimUnpaid(opts: { invoice: string; preimage: string; terms: string; receiver: string }): Promise<{ txHash: string; paid: string }> {
+    return this.call("POST", "/v1/claim-unpaid", opts);
+  }
+
   topUp(opts: { phone: string; amountNgn: number }): Promise<Topup> {
     return this.call("POST", "/v1/topups", opts);
   }

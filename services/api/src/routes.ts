@@ -576,6 +576,41 @@ app.post("/v1/sandbox/faucet", async (c) => {
   return c.json({ address, usdc: stroopsToUsdc(amount), txHash });
 });
 
+// ---- Catch the cheat: claim_unpaid ------------------------------------------------
+
+const claimUnpaidSchema = z.object({
+  invoice: z.string().min(20),
+  preimage: z.string().regex(HEX32),
+  terms: z.string().min(10),
+  receiver: z.string().regex(G_ADDRESS),
+});
+
+/**
+ * Anyone holding the receipt (the invoice + its revealed preimage) can call
+ * this when a provider collected the Lightning payment and never delivered.
+ * The contract pays the receiver what they are owed plus a 10% bonus out of
+ * the provider's deposit. The provider account pays the network fee.
+ */
+app.post("/v1/claim-unpaid", async (c) => {
+  const body = parseBody(claimUnpaidSchema, await c.req.json());
+  const res = await invokeAsProvider("claim_unpaid", [
+    sc.bytes(Buffer.from(body.invoice, "utf8")),
+    sc.hash32(body.preimage),
+    sc.bytes(Buffer.from(body.terms, "utf8")),
+    sc.addr(body.receiver),
+  ]);
+  addEvent("claim_unpaid", body.receiver, res.txHash);
+  return c.json({ txHash: res.txHash, paid: stroopsToUsdcSafe(res.value) });
+});
+
+function stroopsToUsdcSafe(v: unknown): string {
+  try {
+    return stroopsToUsdc(BigInt(v as string | number | bigint));
+  } catch {
+    return String(v);
+  }
+}
+
 // ---- Airtime (simulated) --------------------------------------------------------
 
 const topupSchema = z.object({
