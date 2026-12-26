@@ -198,12 +198,11 @@ impl Skyjar {
         if deadline < now.saturating_add(MIN_DEADLINE_GAP) {
             return Err(Error::DeadlineTooSoon);
         }
-        let record = get_provider(&env, &provider)?;
+        // The provider must be registered, but the invoice may be issued by
+        // any node: the provider only learns the preimage by actually paying
+        // it, and its bond pays for stalling.
+        get_provider(&env, &provider)?;
         let info = verify_invoice(&env, &invoice)?;
-        let recovered = recover_node(&env, &invoice)?;
-        if recovered != record.node_pubkey {
-            return Err(Error::InvoiceWrongPayee);
-        }
         let msat = info.msat;
         if msat == 0 {
             return Err(Error::InvoiceNoAmount);

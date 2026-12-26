@@ -289,18 +289,22 @@ fn refund_after_deadline_pays_payer_amount_plus_bond() {
 }
 
 #[test]
-fn pay_refuses_invoice_from_wrong_node_and_duplicates() {
+fn pay_accepts_invoice_from_any_node_and_rejects_duplicates() {
     let s = setup();
     let stranger = node(7);
     let hash = sha256_of(&[14u8; 32]);
+    // The invoice payee is a third party (e.g. a Cash App user's node), not
+    // the provider: the provider has to pay it on Lightning to learn the
+    // preimage, and its bond pays for stalling.
     let inv = make_invoice(&stranger, hash, Some(50_000), Some("x"), None, 3600, START);
-    let res = s.client.try_pay(&s.payer, &s.provider, &1_0000000, &5000000, &bytes(&s.env, &inv), &(START + 600));
-    assert_eq!(res.err().unwrap().unwrap(), Error::InvoiceWrongPayee);
-
-    let good = make_invoice(&s.node, hash, Some(50_000), Some("x"), None, 3600, START);
-    s.client.pay(&s.payer, &s.provider, &1_0000000, &5000000, &bytes(&s.env, &good), &(START + 600));
-    let dup = s.client.try_pay(&s.payer, &s.provider, &1_0000000, &5000000, &bytes(&s.env, &good), &(START + 600));
+    s.client.pay(&s.payer, &s.provider, &1_0000000, &5000000, &bytes(&s.env, &inv), &(START + 600));
+    let dup = s.client.try_pay(&s.payer, &s.provider, &1_0000000, &5000000, &bytes(&s.env, &inv), &(START + 600));
     assert_eq!(dup.err().unwrap().unwrap(), Error::DuplicatePayment);
+
+    // The stranger's preimage releases the provider's payment.
+    let preimage = hex32(&s.env, [14u8; 32]);
+    s.client.claim(&preimage);
+    assert_eq!(s.client.get_payment(&hex32(&s.env, hash)).unwrap().state, EscrowState::Settled);
 }
 
 #[test]
