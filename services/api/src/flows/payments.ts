@@ -1,0 +1,317 @@
+import { randomBytes } from "node:crypto";
+import { xdr } from "@stellar/stellar-sdk";
+import {
+  calls,
+  ContractError,
+  divideUp,
+  fromStroops,
+  SkyjarError,
+  StellarError,
+  STROOPS_PER_USDC,
+  type AuthRequest,
+  type Call,
+  type Payment,
+  type PaymentRequest,
+} from "@skyjar/sdk";
+import type { Config } from "../config";
+import { badRequest, notFound, unavailable } from "../errors";
+import type { LightningNode, SentPayment } from "../lightning/node";
+import type { Provider } from "../money/provider";
+import type { Rates } from "../money/rates";
+import type { Chain } from "../stellar/chain";
+import type { PaymentRow, Store } from "../store";
+import { LEAST_NGN, MOST_NGN, topUp } from "./airtime";
+import { Flow } from "./flow";
+import { readUsdc, type Payable, type Recipients } from "./recipients";
+
+/** A drill has to end while someone is watching. The contract wants at least a minute. */
+const DRILL_SECONDS = 75;
+/** Longer than any signature we ask for stays valid. */
+const UNSIGNED_MS = 5 * 60_000;
+/** An invoice must not run out while the payer is still reading. */
+const LEAST_INVOICE_SECONDS = 120;
+/** The longest a Lightning payment may be stuck, whatever the deadline. */
+const MOST_BLOCKS = 1_008;
+
+/** The columns that depend on what is being paid. */
+type Terms = Pick<PaymentRow, "amount" | "fee" | "bond"> & Partial<PaymentRow>;
+
+/**
+ * Money going out. The payer signs once. After that the contract holds their
+ * USDC until there is a receipt, and gives it back if there is none in time.
+ */
+export class Payments {
+  readonly flow: Flow<PaymentRow>;
+
+  constructor(
+    private readonly config: Pick<Config, "feeBps" | "bond" | "maxPayment" | "deadlineSeconds" | "blockSeconds">,
+    private readonly store: Store,
+    private readonly chain: Chain,
+    private readonly node: LightningNode,
+    private readonly provider: Provider,
+    private readonly recipients: Recipients,
+    private readonly rates: Rates,
+  ) {
+    this.flow = new Flow(store.payments, {
+      signing: (row) => this.forget(row),
+      submitted: (row) => this.lock(row),
+      locked: (row) => (row.drill ? this.stall(row) : this.carryOut(row)),
+      paying: async (row) => progress(await this.node.payment(row.hash!)),
+      paid: async (row) => ({ state: "settled", end_tx: await this.close(settle(this.chain, row)) }),
+      cancelling: async (row) => ({ state: "refunded", end_tx: await this.close(cancel(this.chain, row)) }),
+      refunding: async (row) => ({ state: "refunded", end_tx: await this.close(refund(this.chain, row)) }),
+    });
+  }
+
+  /** Work out a payment and what the payer has to sign for it. */
+  async create(request: PaymentRequest): Promise<{ row: PaymentRow; sign: AuthRequest }> {
+    this.provider.ready();
+    const to = await this.recipients.find(request.to);
+    const terms = await this.termsFor(to, request);
+    const seconds = request.drill ? DRILL_SECONDS : this.config.deadlineSeconds;
+    const now = Date.now();
+    const row: PaymentRow = {
+      id: randomBytes(12).toString("base64url"),
+      kind: to.kind,
+      state: "signing",
+      payer: request.payer,
+      recipient: to.label,
+      receiver: null,
+      link_id: null,
+      deadline: Math.floor(now / 1_000) + seconds,
+      invoice: null,
+      msat: null,
+      hash: null,
+      order_id: null,
+      phone: null,
+      operator: null,
+      ngn: null,
+      entry: null,
+      preimage: null,
+      lock_tx: null,
+      end_tx: null,
+      problem: null,
+      drill: request.drill ? 1 : 0,
+      tries: 0,
+      check_at: now + UNSIGNED_MS,
+      created_at: now,
+      updated_at: now,
+      ...terms,
+    };
+    await this.checkAffordable(row);
+    const sign = await this.chain.askFor(payerCall(this.chain, row), row.payer);
+    return { row: this.store.payments.insert(row), sign };
+  }
+
+  /** Take the payer's signature and get going. */
+  submit(id: string, entry: string): PaymentRow {
+    const row = this.get(id);
+    if (row.state !== "signing") return row;
+    try {
+      xdr.SorobanAuthorizationEntry.fromXdr(entry, "base64");
+    } catch {
+      throw badRequest("That is not a signed authorization.");
+    }
+    const now = Date.now();
+    const signed = this.store.payments.update(id, { state: "submitted", entry, check_at: now, updated_at: now });
+    void this.flow.move(id);
+    return signed;
+  }
+
+  get(id: string): PaymentRow {
+    const row = this.store.payments.get(id);
+    if (!row) throw notFound("This payment has expired. Start again.");
+    return row;
+  }
+
+  // --- What it costs -----------------------------------------------------------
+
+  private async termsFor(to: Payable, request: PaymentRequest): Promise<Terms> {
+    if (request.drill && to.kind === "usdc") throw badRequest("There is no provider in this payment to misbehave.");
+    if (to.kind === "usdc") {
+      const amount = to.usdc ?? (await this.wantedUsdc(request));
+      if (to.receiver === request.payer) throw badRequest("That is your own wallet.");
+      this.checkSize(amount);
+      return { amount: `${amount}`, fee: "0", bond: "0", receiver: to.receiver, link_id: to.linkId };
+    }
+    if (to.kind === "airtime") {
+      const { ngn } = request;
+      if (!ngn || !Number.isInteger(ngn) || ngn < LEAST_NGN || ngn > MOST_NGN) {
+        throw badRequest(`Airtime goes from ₦${LEAST_NGN} to ₦${MOST_NGN.toLocaleString("en")}.`);
+      }
+      const worth = divideUp(BigInt(ngn) * STROOPS_PER_USDC, await this.rates.ngnPerUsdc());
+      const order_id = randomBytes(8).readBigUInt64BE().toString();
+      return { ...this.withFee(worth), order_id, ngn, phone: to.phone.number, operator: to.phone.operator };
+    }
+
+    const rate = await this.rates.msatPerUsdc();
+    const msat = to.msat ?? (await this.wantedMsat(request, rate));
+    const amounts = this.withFee(divideUp(BigInt(msat) * STROOPS_PER_USDC, rate));
+    const { canPayMsat } = this.provider.ready();
+    if (msat > canPayMsat) {
+      throw unavailable(`The most the provider can send right now is ${Math.floor(canPayMsat / 1_000).toLocaleString("en")} sats.`);
+    }
+    const invoice = await to.invoice(msat, request.note);
+    // The contract reads the invoice, not us: what it sees is what it will enforce.
+    const facts = await this.chain.contract.invoice(invoice);
+    if (facts.msat !== BigInt(msat)) throw badRequest("Their wallet asked for a different amount.");
+    if (facts.expiresAt < Date.now() / 1_000 + LEAST_INVOICE_SECONDS) {
+      throw badRequest("This invoice has expired or is about to. Ask for a new one.");
+    }
+    return { ...amounts, invoice, msat, hash: facts.paymentHash };
+  }
+
+  private withFee(worth: bigint): Terms {
+    const fee = divideUp(worth * BigInt(this.config.feeBps), 10_000n);
+    this.checkSize(worth + fee);
+    return { amount: `${worth + fee}`, fee: `${fee}`, bond: `${this.config.bond}` };
+  }
+
+  private checkSize(amount: bigint): void {
+    if (amount > this.config.maxPayment) {
+      throw badRequest(`The most you can send at once is ${fromStroops(this.config.maxPayment)} USDC.`);
+    }
+  }
+
+  private async checkAffordable(row: PaymentRow): Promise<void> {
+    const balance = await this.chain.contract.balance(row.payer);
+    if (balance < BigInt(row.amount)) {
+      throw badRequest(`This takes ${fromStroops(row.amount)} USDC and you have ${fromStroops(balance)}.`);
+    }
+  }
+
+  private async wantedUsdc({ usdc, sats }: PaymentRequest): Promise<bigint> {
+    if (usdc) return readUsdc(usdc);
+    if (sats) return divideUp(BigInt(sats) * 1_000n * STROOPS_PER_USDC, await this.rates.msatPerUsdc());
+    throw badRequest("Say how much to send.");
+  }
+
+  /** Whole satoshis, because some wallets cannot take less. */
+  private async wantedMsat({ usdc, sats }: PaymentRequest, rate: bigint): Promise<number> {
+    if (sats) return sats * 1_000;
+    if (!usdc) throw badRequest("Say how much to send.");
+    const wanted = Number((readUsdc(usdc) * rate) / STROOPS_PER_USDC / 1_000n) * 1_000;
+    if (wanted === 0) throw badRequest("That is less than one satoshi.");
+    return wanted;
+  }
+
+  // --- Steps -------------------------------------------------------------------
+
+  /** Nobody signed it, so it never happened. */
+  private async forget(row: PaymentRow): Promise<void> {
+    this.store.payments.remove(row.id);
+  }
+
+  private async lock(row: PaymentRow): Promise<Partial<PaymentRow>> {
+    try {
+      if (row.lock_tx) await this.chain.outcome(row.lock_tx, row.updated_at);
+      else {
+        await this.chain.send(payerCall(this.chain, row), {
+          signed: row.entry!,
+          onSend: (lock_tx) => this.store.payments.update(row.id, { lock_tx, updated_at: Date.now() }),
+        });
+      }
+    } catch (error) {
+      if (error instanceof StellarError || error instanceof SkyjarError) return { state: "failed", problem: error.message };
+      throw error;
+    }
+    return { state: row.kind === "usdc" ? "settled" : "locked" };
+  }
+
+  private async carryOut(row: PaymentRow): Promise<Partial<PaymentRow>> {
+    if (row.kind === "airtime") {
+      const result = await topUp(row.phone!);
+      return result.sent ? { state: "paid" } : { state: "cancelling", problem: result.reason };
+    }
+    // The Lightning payment has to be over, one way or the other, well before the deadline.
+    const secondsLeft = row.deadline - Date.now() / 1_000;
+    const blocks = Math.floor((secondsLeft * 0.75) / this.config.blockSeconds);
+    const sent = await this.node.pay(row.invoice!, {
+      maxBlocks: Math.min(blocks, MOST_BLOCKS),
+      maxFeeMsat: Math.max(50_000, Math.ceil(row.msat! / 100)),
+    });
+    return progress(sent) ?? { state: "paying" };
+  }
+
+  /** Drill: do nothing and let the deadline pass, like a provider that disappeared. */
+  private async stall(row: PaymentRow): Promise<Partial<PaymentRow>> {
+    const over = (row.deadline + 6) * 1_000; // the ledger has to be past the deadline too
+    if (Date.now() < over) return { check_at: over };
+    return {
+      state: "refunding",
+      problem: "The provider did nothing, so the contract gave you your USDC back and the provider's bond on top.",
+    };
+  }
+
+  /** Send the call that ends it. Someone else may have sent it first, and that is just as good. */
+  private async close(call: Call): Promise<string | null> {
+    try {
+      return (await this.chain.send(call)).hash;
+    } catch (error) {
+      if (error instanceof StellarError && error.code === ContractError.AlreadySettled) return null;
+      throw error;
+    }
+  }
+}
+
+function progress(sent: SentPayment | null): Partial<PaymentRow> | undefined {
+  if (sent?.status === "succeeded") return { state: "paid", preimage: sent.preimage };
+  if (sent?.status === "failed") {
+    return { state: "cancelling", problem: sent.reason ?? "Their wallet could not be reached, so you got your USDC back." };
+  }
+  return undefined;
+}
+
+/** The call the payer signs. */
+function payerCall({ deployment, address }: Chain, row: PaymentRow): Call {
+  const terms = { payer: row.payer, amount: BigInt(row.amount), bond: BigInt(row.bond), deadline: row.deadline };
+  switch (row.kind) {
+    case "usdc":
+      return calls.transfer(deployment, row.payer, row.receiver!, terms.amount);
+    case "airtime":
+      return calls.order(deployment, { ...terms, id: BigInt(row.order_id!), seller: address });
+    case "lightning":
+      return calls.pay(deployment, { ...terms, provider: address, invoice: row.invoice! });
+  }
+}
+
+function settle({ deployment }: Chain, row: PaymentRow): Call {
+  return row.order_id ? calls.settleOrder(deployment, BigInt(row.order_id)) : calls.claim(deployment, row.preimage!);
+}
+
+function cancel({ deployment }: Chain, row: PaymentRow): Call {
+  return row.order_id ? calls.cancelOrder(deployment, BigInt(row.order_id)) : calls.cancelPayment(deployment, row.hash!);
+}
+
+function refund({ deployment }: Chain, row: PaymentRow): Call {
+  return row.order_id ? calls.refundOrder(deployment, BigInt(row.order_id)) : calls.refundPayment(deployment, row.hash!);
+}
+
+export function showPayment(row: PaymentRow): Payment {
+  return {
+    type: "payment",
+    id: row.id,
+    kind: row.kind,
+    state: row.state,
+    payer: row.payer,
+    recipient: row.recipient,
+    receiver: row.receiver,
+    amount: fromStroops(row.amount),
+    fee: fromStroops(row.fee),
+    bond: fromStroops(row.bond),
+    deadline: row.deadline,
+    invoice: row.invoice,
+    msat: row.msat,
+    hash: row.hash,
+    preimage: row.preimage,
+    airtime: row.order_id
+      ? { order: row.order_id, phone: row.phone!, operator: row.operator!, ngn: row.ngn! }
+      : null,
+    lockTx: row.lock_tx,
+    endTx: row.end_tx,
+    problem: row.problem,
+    drill: row.drill === 1,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}

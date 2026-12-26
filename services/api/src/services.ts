@@ -1,0 +1,88 @@
+import { createHmac } from "node:crypto";
+import type { Config } from "./config";
+import { Incomings } from "./flows/incoming";
+import { Payments } from "./flows/payments";
+import { Recipients } from "./flows/recipients";
+import { LightningNode } from "./lightning/node";
+import { Provider } from "./money/provider";
+import { Rates } from "./money/rates";
+import { Links } from "./people/links";
+import { Names } from "./people/names";
+import { Sessions } from "./people/session";
+import { Liquidity } from "./sandbox/liquidity";
+import { TestWallet } from "./sandbox/test-wallet";
+import { Seal } from "./seal";
+import { Chain } from "./stellar/chain";
+import { Wallets } from "./stellar/wallets";
+import { Store } from "./store";
+
+export type Services = ReturnType<typeof createServices>;
+
+/** Build every part of the server. Nothing runs until `run` is called. */
+export function createServices(config: Config) {
+  const store = new Store(config.database);
+  const chain = new Chain(config.deployment, config.providerSecret);
+  const wallets = new Wallets(chain, config.issuerSecret);
+  const node = new LightningNode(config.lightning);
+  const rates = new Rates(config);
+  const provider = new Provider(chain, wallets, node, config);
+
+  // Everything we sign for ourselves hangs off the provider's key, so there is one secret to keep.
+  const secret = createHmac("sha256", chain.provider.rawSecretKey()).update("skyjar:seal").digest();
+  const names = new Names(store, config.domain);
+  const links = new Links(store, names, config.siteUrl);
+  const sessions = new Sessions(secret, config.domain);
+  const tickets = new Seal(secret, "lnurl");
+
+  const testNode = config.testWallet ? new LightningNode(config.testWallet) : null;
+  const testWallet = testNode && new TestWallet(testNode, store);
+  const liquidity =
+    testNode && new Liquidity(node, testNode, { peer: config.testWallet!.peer, bitcoindUrl: config.bitcoindUrl });
+
+  const recipients = new Recipients(config.domain, store, chain, provider, names, links, testNode);
+  const payments = new Payments(config, store, chain, node, provider, recipients, rates);
+  const incomings = new Incomings(config, store, chain, node, provider, wallets, rates);
+
+  async function run(): Promise<void> {
+    if (liquidity) every(20_000, "liquidity", () => liquidity.tend());
+    await untilDone("provider", () => provider.start());
+    console.log(`provider: ready as ${chain.address}`);
+    every(10_000, "provider", () => provider.refresh());
+    every(1_000, "payments", () => payments.flow.tick());
+    every(1_000, "incoming", async () => {
+      await incomings.watchNode();
+      incomings.flow.tick();
+    });
+  }
+
+  return { config, store, chain, wallets, rates, provider, names, links, sessions, tickets, testWallet, recipients, payments, incomings, run };
+}
+
+/** Do something again and again, but never twice at the same time. */
+function every(ms: number, what: string, work: () => Promise<void> | void): void {
+  let lastProblem = "";
+  const run = async () => {
+    try {
+      await work();
+      lastProblem = "";
+    } catch (error) {
+      const problem = String(error instanceof Error ? error.message : error);
+      if (problem !== lastProblem) console.error(`${what}: ${problem}`);
+      lastProblem = problem;
+    }
+    setTimeout(run, ms).unref();
+  };
+  void run();
+}
+
+/** Other services may still be starting, so keep trying. */
+async function untilDone(what: string, work: () => Promise<void>): Promise<void> {
+  for (let wait = 1_000; ; wait = Math.min(wait * 2, 30_000)) {
+    try {
+      return await work();
+    } catch (error) {
+      console.error(`${what}: ${error instanceof Error ? error.message : error}`);
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+}

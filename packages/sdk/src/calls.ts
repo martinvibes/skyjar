@@ -1,4 +1,4 @@
-import { Address, Contract, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import { Address, nativeToScVal, Operation, xdr } from "@stellar/stellar-sdk";
 import { fromHex, utf8 } from "./bytes";
 import type { Deployment } from "./deployment";
 
@@ -36,49 +36,90 @@ export interface OrderTerms {
   deadline: number;
 }
 
-export interface TransferTerms {
-  from: string;
-  to: string;
+export interface LockTerms {
+  funder: string;
+  receiver: string;
   amount: bigint;
+  hash: string;
+  deadline: number;
 }
 
-/** The calls a Skyjar user signs. The API builds them, the SDK checks them. */
-export const userCalls = {
-  pay: (at: Deployment, terms: PayTerms): Call => ({
-    contract: at.contract,
-    method: "pay",
-    args: [
+/** Every call that changes something, by who has to sign it. */
+export const calls = {
+  // Signed by whoever pays, and by the provider for its bond.
+
+  pay: (at: Deployment, terms: PayTerms) =>
+    skyjar(
+      at,
+      "pay",
       arg.address(terms.payer),
       arg.address(terms.provider),
       arg.amount(terms.amount),
       arg.amount(terms.bond),
       arg.text(terms.invoice),
       arg.number(terms.deadline),
-    ],
-  }),
+    ),
 
-  order: (at: Deployment, terms: OrderTerms): Call => ({
-    contract: at.contract,
-    method: "order",
-    args: [
+  order: (at: Deployment, terms: OrderTerms) =>
+    skyjar(
+      at,
+      "order",
       arg.number(terms.id),
       arg.address(terms.payer),
       arg.address(terms.seller),
       arg.amount(terms.amount),
       arg.amount(terms.bond),
       arg.number(terms.deadline),
-    ],
-  }),
+    ),
 
-  transfer: (at: Deployment, terms: TransferTerms): Call => ({
+  transfer: (at: Deployment, from: string, to: string, amount: bigint): Call => ({
     contract: at.token,
     method: "transfer",
-    args: [arg.address(terms.from), arg.address(terms.to), arg.amount(terms.amount)],
+    args: [arg.address(from), arg.address(to), arg.amount(amount)],
   }),
+
+  // Signed by the provider.
+
+  join: (at: Deployment, provider: string, nodeProof: string, deposit: bigint) =>
+    skyjar(at, "join", arg.address(provider), arg.text(nodeProof), arg.amount(deposit)),
+  topUp: (at: Deployment, provider: string, amount: bigint) =>
+    skyjar(at, "top_up", arg.address(provider), arg.amount(amount)),
+  deliver: (at: Deployment, provider: string, hash: string, receiver: string, amount: bigint) =>
+    skyjar(at, "deliver", arg.address(provider), arg.hash(hash), arg.address(receiver), arg.amount(amount)),
+  lock: (at: Deployment, terms: LockTerms) =>
+    skyjar(
+      at,
+      "lock",
+      arg.address(terms.funder),
+      arg.address(terms.receiver),
+      arg.amount(terms.amount),
+      arg.hash(terms.hash),
+      arg.number(terms.deadline),
+    ),
+  cancelPayment: (at: Deployment, hash: string) => skyjar(at, "cancel_payment", arg.hash(hash)),
+  settleOrder: (at: Deployment, id: bigint) => skyjar(at, "settle_order", arg.number(id)),
+  cancelOrder: (at: Deployment, id: bigint) => skyjar(at, "cancel_order", arg.number(id)),
+
+  // Sent by anyone. The contract decides by itself, so nobody has to sign.
+
+  claim: (at: Deployment, preimage: string) => skyjar(at, "claim", arg.hash(preimage)),
+  claimUnpaid: (at: Deployment, invoice: string, preimage: string, terms: string) =>
+    skyjar(at, "claim_unpaid", arg.text(invoice), arg.hash(preimage), arg.text(terms)),
+  claimLock: (at: Deployment, funder: string, preimage: string) =>
+    skyjar(at, "claim_lock", arg.address(funder), arg.hash(preimage)),
+  returnLock: (at: Deployment, funder: string, hash: string) =>
+    skyjar(at, "return_lock", arg.address(funder), arg.hash(hash)),
+  refundPayment: (at: Deployment, hash: string) => skyjar(at, "refund_payment", arg.hash(hash)),
+  refundOrder: (at: Deployment, id: bigint) => skyjar(at, "refund_order", arg.number(id)),
+  collect: (at: Deployment, owner: string) => skyjar(at, "collect", arg.address(owner)),
 };
 
-export function toOperation(call: Call): xdr.Operation {
-  return new Contract(call.contract).call(call.method, ...call.args);
+function skyjar(at: Deployment, method: string, ...args: xdr.ScVal[]): Call {
+  return { contract: at.contract, method, args };
+}
+
+export function toOperation(call: Call, auth: xdr.SorobanAuthorizationEntry[] = []): xdr.Operation {
+  return Operation.invokeContractFunction({ contract: call.contract, function: call.method, args: call.args, auth });
 }
 
 /** A call together with the calls it is allowed to make for the signer. */

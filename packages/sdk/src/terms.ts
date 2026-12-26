@@ -14,9 +14,15 @@ export interface Promised {
  * the promise. The invoice carries its sha256, so signing the invoice signs the
  * promise. Must match `contracts/skyjar/src/terms.rs`.
  */
-export function promiseTerms(text: string, { contract, receiver, msatPerUsdc }: Promised): string {
+export function promiseTerms(
+  text: string,
+  { contract, receiver, msatPerUsdc }: Promised,
+  /** The Lightning address being paid, when there is one. */
+  lightningAddress?: string,
+): string {
   return JSON.stringify([
     ["text/plain", text],
+    ...(lightningAddress ? [["text/identifier", lightningAddress]] : []),
     ["application/skyjar", `v1:${contract}:${receiver}:${msatPerUsdc}`],
   ]);
 }

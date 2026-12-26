@@ -1,11 +1,8 @@
-import { Account, rpc, scValToNative, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
+import { rpc, scValToNative, type xdr } from "@stellar/stellar-sdk";
 import { toHex } from "./bytes";
-import { arg, toOperation, type Call } from "./calls";
+import { arg, type Call } from "./calls";
 import type { Deployment } from "./deployment";
-import { simulate } from "./submit";
-
-/** Reading needs a source account but not a real one. */
-const NOBODY = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+import { tryCall } from "./submit";
 
 const ESCROW_STATES = ["open", "settled", "cancelled", "refunded"] as const;
 const LOCK_STATES = ["open", "claimed", "returned"] as const;
@@ -154,14 +151,7 @@ export class ContractReader {
   }
 
   private async read<T>(call: Call): Promise<T> {
-    const transaction = new TransactionBuilder(new Account(NOBODY, "0"), {
-      fee: "100",
-      networkPassphrase: this.deployment.networkPassphrase,
-    })
-      .addOperation(toOperation(call))
-      .setTimeout(60)
-      .build();
-    const { result } = await simulate(this.server, transaction);
+    const { result } = await tryCall(this.server, this.deployment.networkPassphrase, call);
     return (result ? scValToNative(result.retval) : null) as T;
   }
 }

@@ -1,80 +1,79 @@
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
+import { TESTNET, toStroops, type Deployment } from "@skyjar/sdk";
+import { z } from "zod";
 
-const here = dirname(fileURLToPath(import.meta.url));
+const seconds = z.coerce.number().int().positive();
+const usdc = (standard: string) => z.string().default(standard).transform(toStroops);
 
-function loadDeployment(): Record<string, string | number | null> {
-  try {
-    const path = resolve(here, "../../../deployments/testnet.json");
-    return JSON.parse(readFileSync(path, "utf8"));
-  } catch {
-    return {};
-  }
+/** Settings, all from the environment. `.env.example` explains each one. */
+const Settings = z.object({
+  PORT: z.coerce.number().default(8788),
+  /** Where people open the app. Links, Lightning addresses and callbacks use it. */
+  SKYJAR_SITE_URL: z.url().default("http://localhost:3000"),
+  SKYJAR_DB: z.string().default(resolve(import.meta.dirname, "../../../.data/api.sqlite")),
+  /** JSON written by `npm run deploy:contract`. Without it, the public testnet contract. */
+  SKYJAR_DEPLOYMENT: z.string().optional(),
+
+  SKYJAR_PROVIDER_SECRET: z.string().startsWith("S"),
+  SKYJAR_LN_URL: z.url().default("http://127.0.0.1:8787"),
+  SKYJAR_LN_TOKEN: z.string().optional(),
+  /** Average time between Bitcoin blocks, to turn block heights into time. */
+  SKYJAR_BLOCK_SECONDS: seconds.default(600),
+
+  SKYJAR_FEE_BPS: z.coerce.number().int().min(0).max(1_000).default(50),
+  SKYJAR_BOND: usdc("0.5"),
+  SKYJAR_DEPOSIT: usdc("2000"),
+  SKYJAR_MAX_PAYMENT: usdc("500"),
+  SKYJAR_DEADLINE_SECONDS: seconds.default(48 * 60 * 60),
+  /** Fix the price of a bitcoin in dollars, for tests. Without it, live prices. */
+  SKYJAR_BTC_USD: z.coerce.number().positive().optional(),
+  SKYJAR_NGN_PER_USD: z.coerce.number().positive().optional(),
+
+  /** Test networks only: mints test USDC. */
+  SKYJAR_ISSUER_SECRET: z.string().startsWith("S").optional(),
+  /** Test networks only: a second Lightning node that plays everyone else. */
+  SKYJAR_WALLET_URL: z.url().optional(),
+  /** Where that node reaches the provider's node, as host:port. */
+  SKYJAR_WALLET_PEER: z.string().default("127.0.0.1:9735"),
+  /** Private test chain only: where the test wallet gets its first coins. */
+  SKYJAR_BITCOIND_URL: z.url().optional(),
+});
+
+export type Config = ReturnType<typeof loadConfig>;
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
+  // An empty variable means "not set", which is how hosting dashboards leave them.
+  const given = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== ""));
+  const parsed = Settings.safeParse(given);
+  if (!parsed.success) throw new Error(`Settings are not right:\n${z.prettifyError(parsed.error)}`);
+  const settings = parsed.data;
+  const site = new URL(settings.SKYJAR_SITE_URL);
+  return {
+    port: settings.PORT,
+    siteUrl: site.origin,
+    /** What comes after the @ in a Lightning address. */
+    domain: site.host,
+    database: settings.SKYJAR_DB,
+    deployment: settings.SKYJAR_DEPLOYMENT ? readDeployment(settings.SKYJAR_DEPLOYMENT) : TESTNET,
+    providerSecret: settings.SKYJAR_PROVIDER_SECRET,
+    lightning: { url: settings.SKYJAR_LN_URL, token: settings.SKYJAR_LN_TOKEN },
+    blockSeconds: settings.SKYJAR_BLOCK_SECONDS,
+    feeBps: settings.SKYJAR_FEE_BPS,
+    bond: settings.SKYJAR_BOND,
+    deposit: settings.SKYJAR_DEPOSIT,
+    maxPayment: settings.SKYJAR_MAX_PAYMENT,
+    deadlineSeconds: settings.SKYJAR_DEADLINE_SECONDS,
+    btcUsd: settings.SKYJAR_BTC_USD,
+    ngnPerUsd: settings.SKYJAR_NGN_PER_USD,
+    issuerSecret: settings.SKYJAR_ISSUER_SECRET,
+    testWallet: settings.SKYJAR_WALLET_URL
+      ? { url: settings.SKYJAR_WALLET_URL, token: settings.SKYJAR_LN_TOKEN, peer: settings.SKYJAR_WALLET_PEER }
+      : undefined,
+    bitcoindUrl: settings.SKYJAR_BITCOIND_URL,
+  };
 }
 
-const deployment = loadDeployment();
-const env = process.env;
-
-/**
- * A secret from the environment, or from the Stellar CLI keystore by key name
- * (`stellar keys secret <name>`) so local dev never has to put keys in env
- * files or shell history.
- */
-function secret(envName: string, keyNameEnv: string): string {
-  if (env[envName]) return env[envName] as string;
-  const name = env[keyNameEnv];
-  if (!name) return "";
-  try {
-    return execFileSync("stellar", ["keys", "secret", name], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-  } catch {
-    return "";
-  }
+function readDeployment(path: string): Deployment {
+  return JSON.parse(readFileSync(path, "utf8")) as Deployment;
 }
-
-export const config = {
-  port: Number(env.PORT ?? 8788),
-  publicUrl: env.SKYJAR_PUBLIC_URL ?? `http://localhost:${env.PORT ?? 8788}`,
-  domain: env.SKYJAR_DOMAIN ?? "localhost",
-  rpcUrl: env.SKYJAR_RPC_URL ?? String(deployment.rpcUrl ?? "https://soroban-testnet.stellar.org"),
-  networkPassphrase:
-    env.SKYJAR_NETWORK_PASSPHRASE ?? String(deployment.networkPassphrase ?? "Test SDF Network ; September 2015"),
-  contractId: env.SKYJAR_CONTRACT_ID ?? String(deployment.skyjarContract ?? ""),
-  tokenId: env.SKYJAR_TOKEN_ID ?? String(deployment.usdcToken ?? ""),
-  usdcIssuer: env.SKYJAR_USDC_ISSUER ?? String(deployment.usdcIssuer ?? ""),
-  /** 1 USDC = 10^7 stroops */
-  usdcDecimals: 7,
-  provider: {
-    name: env.SKYJAR_PROVIDER_NAME ?? "skyjar-1",
-    /** Stellar secret of the provider operator. Server-side only. */
-    stellarSecret: secret("SKYJAR_PROVIDER_SECRET", "SKYJAR_PROVIDER_KEY"),
-    /** Compressed hex pubkey of the provider's Lightning node. */
-    nodePubkey: env.SKYJAR_PROVIDER_NODE_PUBKEY ?? "",
-    controlUrl: env.SKYJAR_PROVIDER_URL ?? "http://127.0.0.1:8787",
-    feeBps: Number(env.SKYJAR_FEE_BPS ?? 50),
-    bondUsdc: env.SKYJAR_BOND_USDC ?? "0.5",
-    /** Seconds the payer's USDC stays locked before anyone can refund it. */
-    deadlineSeconds: Number(env.SKYJAR_DEADLINE_SECONDS ?? 86_400),
-  },
-  /**
-   * Test-mode price override: millisatoshis per 1 USDC.
-   * When unset, quotes use the live BTC/USD median of two public sources.
-   */
-  msatPerUsdcOverride: env.SKYJAR_MSAT_PER_USDC ? Number(env.SKYJAR_MSAT_PER_USDC) : undefined,
-  /** Live-rate safety: refuse to quote if the two sources differ by more than this. */
-  maxRateSpreadBps: Number(env.SKYJAR_MAX_RATE_SPREAD_BPS ?? 100),
-  quoteTtlSeconds: Number(env.SKYJAR_QUOTE_TTL_SECONDS ?? 45),
-  topup: {
-    /** "sandbox" = Reloadly test mode (no real airtime). "off" disables. */
-    mode: env.SKYJAR_TOPUP_MODE ?? "sandbox",
-  },
-  cashout: {
-    /** Paycrest cash-out is designed and stubbed; see docs/CASHOUT.md. */
-    mode: env.SKYJAR_CASHOUT_MODE ?? "planned",
-    paycrestBaseUrl: env.PAYCREST_BASE_URL ?? "https://api.paycrest.io",
-  },
-  /** Test USDC issuer secret; enables the sandbox faucet. Never commit it. */
-  issuerSecret: secret("SKYJAR_ISSUER_SECRET", "SKYJAR_ISSUER_KEY"),
-  stateFile: env.SKYJAR_STATE_FILE ?? "",
-};

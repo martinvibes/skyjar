@@ -1,38 +1,23 @@
-/**
- * Skyjar API entrypoint: HTTP server, provider-event watcher, and (when built)
- * the web app from apps/web/dist on the same origin.
- */
-import { existsSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
-import { serveStatic } from "@hono/node-server/serve-static";
-import { config } from "./config";
-import { app, bootWatcher } from "./routes";
+import { createApp } from "./app";
+import { loadConfig } from "./config";
+import { createServices } from "./services";
 
-const here = dirname(fileURLToPath(import.meta.url));
-const webDist = resolve(here, "../../../apps/web/dist");
+const config = loadConfig();
+const services = createServices(config);
 
-if (existsSync(resolve(webDist, "index.html"))) {
-  app.use("/assets/*", serveStatic({ root: webDist }));
-  app.get("*", serveStatic({ root: webDist }));
-  app.get("*", serveStatic({ path: "index.html", root: webDist }));
-  console.log(`serving web app from ${webDist}`);
+// `::` takes IPv6 too, which private networks such as Railway's use.
+const server = serve({ fetch: createApp(services).fetch, port: config.port, hostname: "::" }, ({ port }) =>
+  console.log(`api: listening on ${port}, serving ${config.siteUrl}`),
+);
+
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.once(signal, () => {
+    // Anything unfinished is in the database and goes on from there.
+    server.close();
+    services.store.close();
+    process.exit(0);
+  });
 }
 
-const stopWatcher = bootWatcher();
-
-const server = serve({ fetch: app.fetch, port: config.port, hostname: "0.0.0.0" }, (info) => {
-  console.log(`skyjar api listening on http://localhost:${info.port}`);
-  console.log(`  contract: ${config.contractId || "(unset)"}`);
-  console.log(`  provider control: ${config.provider.controlUrl}`);
-});
-
-function shutdown() {
-  stopWatcher();
-  server.close(() => process.exit(0));
-  setTimeout(() => process.exit(0), 2000).unref();
-}
-
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+await services.run();
