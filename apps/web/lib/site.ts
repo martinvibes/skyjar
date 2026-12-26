@@ -14,6 +14,9 @@ export const SITE = {
   repo: "https://github.com/martinvibes/skyjar",
 } as const;
 
+/** Signing in with an email needs an app at dashboard.privy.io. Without one, that button is not there. */
+export const PRIVY_APP_ID = process.env.NEXT_PUBLIC_PRIVY_APP_ID || null;
+
 /** A file or folder of the repository, on GitHub. */
 export function sourceUrl(path: string): string {
   return `${SITE.repo}/${/\.\w+$/.test(path) ? "blob" : "tree"}/main/${path}`;

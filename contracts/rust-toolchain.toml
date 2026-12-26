@@ -1,0 +1,7 @@
+# The compiler writes its version into the contract, so another one gives
+# another hash. This is the one that built the contract on testnet.
+[toolchain]
+channel = "1.94.1"
+targets = ["wasm32v1-none"]
+components = ["clippy", "rustfmt"]
+profile = "minimal"

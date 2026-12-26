@@ -95,8 +95,10 @@ agent.left;                    // what the agent may still spend today`}</pre>
 await skyjar.contract.payment(payment.hash);   // what the contract knows
 
 const courier = await Courier.hire(TESTNET);
-await courier.send(calls.refundPayment(TESTNET, hash));                  // after a missed deadline
-await courier.send(calls.claimUnpaid(TESTNET, invoice, receipt, terms)); // after a theft`}</pre>
+// After a missed deadline:
+await courier.send(calls.refundPayment(TESTNET, hash));
+// After a theft:
+await courier.send(calls.claimUnpaid(TESTNET, invoice, receipt, terms));`}</pre>
 
         <h2>Your own way to sign</h2>
         <p>

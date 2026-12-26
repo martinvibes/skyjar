@@ -7,7 +7,7 @@ import { PageTransition } from "@/components/PageTransition";
 import { ActionFeed } from "@/components/app/ActionFeed";
 import { PlaceKeys, PlaceNav, VerifyLink } from "@/components/app/PlaceNav";
 import { SessionProvider } from "@/components/session/SessionProvider";
-import { SITE } from "@/lib/site";
+import { PRIVY_APP_ID, SITE } from "@/lib/site";
 
 export const metadata = {
   title: { template: "%s · Skyjar", default: "Skyjar" },
@@ -29,7 +29,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const mode = <span className="font-semibold text-amber">Test money.</span>;
 
   return (
-    <SessionProvider privyAppId={process.env.NEXT_PUBLIC_PRIVY_APP_ID || null}>
+    <SessionProvider privyAppId={PRIVY_APP_ID}>
       <ActionFeed>
         <div className="relative min-h-screen bg-ink text-paper seated:grid seated:grid-cols-[224px_minmax(0,1fr)]">
           <AppBackground />

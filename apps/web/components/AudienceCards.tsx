@@ -80,8 +80,8 @@ const AUDIENCES: Array<{
     title: "People",
     body: (
       <>
-        Keep dollars and pay anything that shows a Lightning QR code. Sign in with an email and you
-        have a wallet: no seed phrase to write down, and no coin to buy before it works.
+        Keep dollars and pay anything that shows a Lightning QR code. Sign in and you have a wallet,
+        with no coin to buy before it works.
       </>
     ),
     cta: "Open your wallet",

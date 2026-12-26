@@ -89,6 +89,9 @@ stellar contract build --package skyjar
 stellar contract fetch --network testnet --out-file live.wasm \\
   --id ${DEPLOYMENT.contract}
 shasum -a 256 live.wasm target/wasm32v1-none/release/skyjar.wasm`}</pre>
+        <p>
+          Both tools write their version into the file, so use version 27.0.0 of the Stellar CLI. The repository picks the right Rust by itself.
+        </p>
 
         <h2>Money out</h2>
         <p>&ldquo;Nobody&rdquo; means that anyone can send the call, because the proof in it is enough.</p>

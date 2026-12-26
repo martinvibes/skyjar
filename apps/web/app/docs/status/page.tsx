@@ -3,7 +3,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Callout, DocsHeader, DocsPager } from "@/components/DocsBlocks";
-import { sourceUrl } from "@/lib/site";
+import { PRIVY_APP_ID, sourceUrl } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Live, simulated, planned" };
 
@@ -51,6 +51,12 @@ export default function StatusPage() {
 
         <h2>Planned</h2>
         <ul>
+          {PRIVY_APP_ID === null && (
+            <li>
+              <strong>Signing in with an email</strong>, through Privy. The code is there, but this copy of the website has no Privy app yet. Until
+              then you connect a Stellar wallet, or use a key made in your browser.
+            </li>
+          )}
           <li>
             <strong>Cash out to a bank or mobile money</strong>, through Paycrest. Paycrest does not take USDC on Stellar yet, so a provider would hold
             dollars on a network it works with. <Link href="/cash-out">Cash out</Link> shows how that will go. No code pays out today.
