@@ -11,5 +11,6 @@ export * from "./deployment";
 export * from "./errors";
 export * from "./money";
 export * from "./signer";
+export * from "./stellar";
 export * from "./submit";
 export * from "./terms";

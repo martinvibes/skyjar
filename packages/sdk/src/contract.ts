@@ -1,7 +1,8 @@
-import { rpc, scValToNative, type xdr } from "@stellar/stellar-sdk";
+import { scValToNative, type rpc, type xdr } from "@stellar/stellar-sdk";
 import { toHex } from "./bytes";
 import { arg, type Call } from "./calls";
 import type { Deployment } from "./deployment";
+import { stellarServer } from "./stellar";
 import { tryCall } from "./submit";
 
 const ESCROW_STATES = ["open", "settled", "cancelled", "refunded"] as const;
@@ -65,8 +66,7 @@ export class ContractReader {
   readonly server: rpc.Server;
 
   constructor(readonly deployment: Deployment) {
-    const { rpcUrl } = deployment;
-    this.server = new rpc.Server(rpcUrl, { allowHttp: rpcUrl.startsWith("http://") });
+    this.server = stellarServer(deployment.rpcUrl);
   }
 
   async provider(address: string): Promise<ProviderRecord | null> {

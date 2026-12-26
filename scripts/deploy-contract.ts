@@ -11,7 +11,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { Address, Asset, Keypair, Operation, rpc, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
-import { arg, sha256, simulate, submit, TESTNET, toHex, type Deployment } from "@skyjar/sdk";
+import { arg, sha256, simulate, stellarServer, submit, TESTNET, toHex, type Deployment } from "@skyjar/sdk";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const WASM = resolve(ROOT, "contracts/target/wasm32v1-none/release/skyjar.wasm");
@@ -19,7 +19,7 @@ const KEYS_FILE = resolve(ROOT, process.env.SKYJAR_KEYS_FILE ?? ".env.local");
 const SEVEN_DAYS = 7 * 24 * 60 * 60;
 
 const { networkPassphrase, rpcUrl } = TESTNET;
-const server = new rpc.Server(rpcUrl);
+const server = stellarServer(rpcUrl);
 
 const issuer = key("SKYJAR_ISSUER_SECRET");
 const provider = key("SKYJAR_PROVIDER_SECRET");

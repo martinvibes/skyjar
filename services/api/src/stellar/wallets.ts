@@ -44,10 +44,7 @@ export class Wallets {
   /** Whether USDC can be sent to an address. Contracts can always hold it. */
   async canHoldUsdc(address: string): Promise<boolean> {
     if (StrKey.isValidContract(address)) return true;
-    return this.chain.server.getTrustline(address, this.usdc).then(
-      () => true,
-      () => false,
-    );
+    return found(this.chain.server.getTrustline(address, this.usdc));
   }
 
   /** The transaction that opens a wallet, for its owner to sign. Null when there is nothing left to do. */
@@ -124,10 +121,7 @@ export class Wallets {
   }
 
   exists(address: string): Promise<boolean> {
-    return this.chain.server.getAccountEntry(address).then(
-      () => true,
-      () => false,
-    );
+    return found(this.chain.server.getAccountEntry(address));
   }
 
   /** Give up on an opening that nobody signed. */
@@ -137,5 +131,16 @@ export class Wallets {
     clearTimeout(opening.timer);
     this.openings.delete(id);
     this.channels.giveBack(opening.channel);
+  }
+}
+
+/** Whether Stellar has this on record. Trouble with the connection is not a no. */
+async function found(record: Promise<unknown>): Promise<boolean> {
+  try {
+    await record;
+    return true;
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("not found")) return false;
+    throw error;
   }
 }

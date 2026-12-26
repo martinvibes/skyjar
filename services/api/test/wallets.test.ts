@@ -11,16 +11,18 @@ const { networkPassphrase } = TESTNET;
 function setup() {
   const provider = Keypair.random();
   const open = new Set<string>();
+  const trouble: { error: Error | null } = { error: null };
   const chain = {
     provider,
     address: provider.publicKey(),
     deployment: TESTNET,
     server: {
       getTrustline: async (address: string, _asset: Asset) => {
-        if (!open.has(address)) throw new Error("not found");
+        if (trouble.error) throw trouble.error;
+        if (!open.has(address)) throw new Error(`Trustline for USDC not found for ${address}`);
       },
       getAccountEntry: async () => {
-        throw new Error("not found");
+        throw new Error("Account not found");
       },
     },
     draft: async (channel: Keypair, operations: xdr.Operation[], seconds: number) => {
@@ -35,7 +37,7 @@ function setup() {
       open.add(owner);
     },
   };
-  return { wallets: new Wallets(chain as unknown as Chain), open };
+  return { wallets: new Wallets(chain as unknown as Chain), open, trouble };
 }
 
 test("opens a wallet that its owner signed for", async () => {
@@ -65,4 +67,12 @@ test("people who never sign do not keep others out", async () => {
   const ada = keypairSigner(Keypair.random(), networkPassphrase);
   await wallets.finish(await ada.signTransaction((await wallets.open(ada.address))!));
   assert.ok(open.has(ada.address));
+});
+
+test("does not say no when Stellar does not answer", async () => {
+  const { wallets, trouble } = setup();
+  const address = Keypair.random().publicKey();
+  assert.equal(await wallets.canHoldUsdc(address), false);
+  trouble.error = new Error("Stellar could not answer: the server is busy");
+  await assert.rejects(wallets.canHoldUsdc(address), /busy/);
 });
