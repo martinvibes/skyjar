@@ -65,8 +65,12 @@ export default function Trust() {
             reads the contract directly, and sends those calls to Stellar from a throwaway account in your browser.
           </li>
           <li>
-            <strong>It could lie about who someone is.</strong> When you pay a name, a phone number or a Skyjar invoice, the server says whose account
-            that is. To rule it out, pay a Lightning invoice or a Stellar address that you got from the person themselves.
+            <strong>It could lie about who someone is.</strong> When you pay a name or a link, the server says whose account that is. To rule it out,
+            pay an invoice or a Stellar address that you got from the person themselves.
+          </li>
+          <li>
+            <strong>It can&rsquo;t change who an invoice is for.</strong> A provider signs every invoice together with the account that gets the money.
+            Your browser has the contract read that signature before it shows you your invoice, and before it pays one of somebody else on Skyjar.
           </li>
           <li>
             <strong>It sets the price.</strong> It takes the middle of three exchanges and adds 0.5%. You see the result before you sign, and exactly

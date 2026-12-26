@@ -53,7 +53,6 @@ export function incoming(changes: Partial<IncomingRow> = {}): IncomingRow {
     expires_at: Math.floor(Date.now() / 1_000) + 900,
     phone: null,
     ngn: null,
-    lock_tx: null,
     end_tx: null,
     problem: null,
     drill: 0,

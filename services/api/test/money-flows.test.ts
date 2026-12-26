@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { StellarError, TESTNET, type Call } from "@skyjar/sdk";
+import { readPromise, StellarError, stroopsFor, TESTNET, toStroops, type Call } from "@skyjar/sdk";
 import { Incomings } from "../src/flows/incoming";
 import { Payments } from "../src/flows/payments";
 import type { SentPayment } from "../src/lightning/node";
@@ -42,6 +42,7 @@ const chain = {
   },
 };
 const node = {
+  invoice: async () => ({ invoice: "lnbcrt1new" }),
   pay: async () => lightning,
   payment: async () => lightning,
   held: async () => ({ height: 100, payments: held }),
@@ -157,6 +158,24 @@ test("USDC sent straight to someone does not touch an invoice that Lightning is 
   await pay({ kind: "usdc", state: "submitted", entry: "signed", receiver: BEN, invoice: null, hash: HASH });
   assert.equal(store.incoming.get(HASH)!.state, "held");
   assert.ok(store.incoming.get(HASH)!.preimage);
+});
+
+test("whoever asks for an amount gets exactly that, and the contract stands behind it", async () => {
+  for (const msatPerUsdc of [2_025_835n, 1_000_003n, 400_001n]) {
+    const rates = { msatPerUsdc: async () => msatPerUsdc };
+    const provider = { mostToDeliver: () => 10n ** 10n, ready: () => ({ canTakeMsat: 10 ** 12 }) };
+    const wallets = { canHoldUsdc: async () => true };
+    const all = [config, store, chain, node, provider, wallets, rates] as unknown as ConstructorParameters<typeof Incomings>;
+    for (const usdc of ["0.01", "1", "3", "12.34", "99.9999999", "500"]) {
+      store = all[1] = new Store(":memory:");
+      const { amount, msat, terms } = await new Incomings(...all).create({ receiver: ADA, usdc });
+      assert.equal(BigInt(amount), toStroops(usdc));
+      assert.equal(msat % 1_000, 0, "in whole satoshis");
+      const owed = stroopsFor(BigInt(msat), readPromise(terms)!.msatPerUsdc);
+      assert.ok(owed <= BigInt(amount), "nobody can claim more than they were sent");
+      assert.ok(owed >= toStroops(usdc) - toStroops(usdc) / 100_000n - 1n, `${usdc}: only ${owed} is promised`);
+    }
+  }
 });
 
 test("money coming in is delivered before the secret is shown", async () => {

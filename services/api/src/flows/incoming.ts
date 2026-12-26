@@ -45,6 +45,8 @@ interface ForWallet {
   msat: number;
   /** What the invoice commits to: who gets USDC, and how much of it per satoshi. */
   terms: string;
+  /** What they get. Left out, it is what the terms come to. */
+  amount?: bigint;
   note: string;
   linkId?: string;
   drill?: boolean;
@@ -90,14 +92,14 @@ export class Incomings {
   /** Make an invoice that pays someone in USDC. */
   async create(request: InvoiceRequest & { linkId?: string }): Promise<IncomingRow> {
     const { receiver, linkId, drill, note = "" } = request;
-    const { msat, msatPerUsdc } = await this.price(request);
+    const { msatPerUsdc, ...price } = await this.price(request);
     const promised = { contract: this.chain.deployment.contract, receiver, msatPerUsdc };
-    return this.issue({ receiver, msat, note, linkId, drill, terms: promiseTerms(note || "Paid on Skyjar", promised) });
+    return this.issue({ receiver, ...price, note, linkId, drill, terms: promiseTerms(note || "Paid on Skyjar", promised) });
   }
 
   /** Make an invoice for terms that were agreed on before. */
-  async issue({ receiver, msat, terms, note, linkId, drill }: ForWallet): Promise<IncomingRow> {
-    const amount = stroopsFor(BigInt(msat), readPromise(terms)!.msatPerUsdc);
+  async issue({ receiver, msat, terms, note, linkId, drill, ...given }: ForWallet): Promise<IncomingRow> {
+    const amount = given.amount ?? stroopsFor(BigInt(msat), readPromise(terms)!.msatPerUsdc);
     if (amount < LEAST_USDC) throw badRequest(`The least you can ask for is ${fromStroops(LEAST_USDC)} USDC.`);
     const most = this.provider.mostToDeliver();
     if (amount > most) throw badRequest(`The most you can ask for right now is ${fromStroops(most)} USDC.`);
@@ -147,7 +149,6 @@ export class Incomings {
       invoice,
       preimage,
       expires_at,
-      lock_tx: null,
       end_tx: null,
       problem: null,
       drill: 0,
@@ -193,15 +194,15 @@ export class Incomings {
     }
   }
 
-  private async price({ usdc, sats }: InvoiceRequest): Promise<{ msat: number; msatPerUsdc: bigint }> {
+  private async price({ usdc, sats }: InvoiceRequest): Promise<{ msat: number; msatPerUsdc: bigint; amount?: bigint }> {
     const rate = await this.receiverRate();
     if (sats) return { msat: sats * 1_000, msatPerUsdc: rate };
     if (!usdc) throw badRequest("Say how much to ask for.");
     const wanted = readUsdc(usdc);
-    // Whole satoshis, because some wallets cannot send less. The rate is then
-    // set so that the receiver still gets what they asked for, to the last cent.
+    // Whole satoshis, because some wallets cannot send less. That moves the rate,
+    // which is rounded so that the contract never makes it more than was asked for.
     const msat = divideUp(msatFor(wanted, rate), 1_000n) * 1_000n;
-    return { msat: Number(msat), msatPerUsdc: (msat * STROOPS_PER_USDC) / wanted };
+    return { msat: Number(msat), msatPerUsdc: divideUp(msat * STROOPS_PER_USDC, wanted), amount: wanted };
   }
 
   // --- Steps -------------------------------------------------------------------
@@ -274,7 +275,6 @@ export function showIncoming(row: IncomingRow): Incoming {
     expiresAt: row.expires_at,
     // Until the receiver has their USDC, this secret is what keeps the payer's money safe.
     preimage: paid ? row.preimage : null,
-    lockTx: row.lock_tx,
     endTx: row.end_tx,
     problem: row.problem,
     drill: row.drill === 1,

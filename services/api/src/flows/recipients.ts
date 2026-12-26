@@ -1,5 +1,5 @@
 import { StrKey } from "@stellar/stellar-sdk";
-import { toStroops } from "@skyjar/sdk";
+import { invoiceIn, toStroops, unwrapCode } from "@skyjar/sdk";
 import { badRequest, notFound } from "../errors";
 import { addressUrl, decodeLnurl, readOffer, requestInvoice } from "../lightning/lnurl";
 import type { LightningNode } from "../lightning/node";
@@ -45,14 +45,12 @@ export type Typed =
 
 /** Work out what someone means. `domain` is where our own names and links live. */
 export function readRecipient(typed: string, domain: string): Typed {
-  const text = typed.trim().replace(/^lightning:/i, "");
-  // Wallets put both kinds of address in one code: bitcoin:bc1…?lightning=lnbc…
-  const combined = /^bitcoin:.*[?&]lightning=([^&]+)/i.exec(text)?.[1];
-  if (combined) return readRecipient(decodeURIComponent(combined), domain);
+  const text = unwrapCode(typed);
+  const invoice = invoiceIn(text);
+  if (invoice) return { as: "invoice", invoice };
 
   const link = new RegExp(`^(?:https?://)?${escape(domain)}/pay/([\\w-]+)/?$`, "i").exec(text);
   if (link) return { as: "link", id: link[1]! };
-  if (/^ln(bc|tb|bcrt|tbs)\d*[munp]?1[0-9a-z]+$/i.test(text)) return { as: "invoice", invoice: text.toLowerCase() };
   if (/^lnurl1[0-9a-z]+$/i.test(text)) return { as: "lnurl", code: text };
   if (/^\$[a-z][a-z0-9_]{0,19}$/i.test(text)) {
     return { as: "address", address: `${text.slice(1).toLowerCase()}@cash.app`, label: `${text} on Cash App` };

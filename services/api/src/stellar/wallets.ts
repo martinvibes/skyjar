@@ -74,7 +74,7 @@ export class Wallets {
         SIGNING_SECONDS,
       );
       const id = toHex(transaction.hash());
-      const timer = setTimeout(() => this.forget(id), SIGNING_SECONDS * 1_000);
+      const timer = setTimeout(() => this.forget(id), SIGNING_SECONDS * 1_000).unref();
       this.openings.set(id, { transaction, channel, timer });
       return transaction.toXdr();
     } catch (error) {

@@ -13,6 +13,8 @@ import type {
 } from "./api";
 import { toBase64 } from "./bytes";
 import { calls, type Call } from "./calls";
+import { checkPayingStraight, checkReceiving } from "./checks";
+import { invoiceIn } from "./codes";
 import { ContractReader } from "./contract";
 import { TESTNET, type Deployment } from "./deployment";
 import { SkyjarError } from "./errors";
@@ -35,8 +37,8 @@ export interface SkyjarOptions {
 }
 
 /**
- * A Skyjar wallet. It asks the API for everything, and checks whatever it is
- * asked to sign against the contract it was made for.
+ * A Skyjar wallet. The API does the work, and this checks it: what it signs,
+ * and the invoices it gets, have to fit the contract it was made for.
  */
 export class Skyjar {
   readonly deployment: Deployment;
@@ -109,11 +111,16 @@ export class Skyjar {
   /** Work out what a payment costs. Nothing moves until it is confirmed. */
   async prepare(request: Omit<PaymentRequest, "payer">): Promise<NewPayment> {
     const prepared = await this.post<NewPayment>("/v1/payments", { ...request, payer: this.address });
-    const { invoice } = prepared.payment;
-    if (/^ln(bc|tb)/i.test(request.to) && invoice && invoice !== request.to.toLowerCase()) {
-      throw new Error("Refused to pay: this is not the invoice you gave.");
-    }
+    const asked = invoiceIn(request.to);
+    if (asked && asked !== prepared.payment.invoice) await this.checkStraight(asked, prepared.payment);
     return prepared;
+  }
+
+  /** Someone on Skyjar can have their invoice paid straight in USDC. Any other change of plan is refused. */
+  private async checkStraight(invoice: string, { kind, hash, receiver }: Payment): Promise<void> {
+    if (kind !== "usdc" || !hash) throw new Error("Refused to pay: this is not the invoice you gave.");
+    const { terms } = await this.incoming(hash);
+    await checkPayingStraight(this.contract, { invoice, terms }, receiver);
   }
 
   /** Sign a prepared payment, exactly as it was shown, and send it on its way. */
@@ -137,9 +144,11 @@ export class Skyjar {
 
   // --- Receiving -----------------------------------------------------------------
 
-  /** Ask for money over Lightning. It arrives as USDC. */
-  receive(request: Omit<InvoiceRequest, "receiver">): Promise<Incoming> {
-    return this.post("/v1/invoices", { ...request, receiver: this.address });
+  /** Ask for money over Lightning. It arrives as USDC, or the contract takes it from the provider's deposit. */
+  async receive(request: Omit<InvoiceRequest, "receiver">): Promise<Incoming> {
+    const asked = await this.post<Incoming>("/v1/invoices", { ...request, receiver: this.address });
+    await checkReceiving(this.contract, asked, this.address, request.usdc);
+    return asked;
   }
 
   incoming(hash: string): Promise<Incoming> {

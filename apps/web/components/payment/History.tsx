@@ -73,7 +73,7 @@ export function History({
 function Row({ record, address }: { record: Payment | Incoming; address: string }) {
   const { text, tone, moved = true } = wordFor(record);
   const { title, detail, sign } = describe(record, address);
-  const proof = record.endTx ?? record.lockTx;
+  const proof = record.endTx ?? (record.type === "payment" ? record.lockTx : null);
   const reference = referenceOf(record);
   return (
     <tr>

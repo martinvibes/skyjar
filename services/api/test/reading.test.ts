@@ -25,7 +25,8 @@ test("says no to what it cannot pay", () => {
   assert.throws(() => read("bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"), /on-chain/);
   assert.throws(() => read("what is this?"), /do not know how to pay/);
   assert.throws(() => read(""), /do not know how to pay/);
-  assert.throws(() => read(`${BEN.slice(0, -1)}A`), /do not know how to pay/, "a mistyped Stellar address");
+  const mistyped = BEN.slice(0, -1) + (BEN.endsWith("A") ? "B" : "A");
+  assert.throws(() => read(mistyped), /do not know how to pay/, "a mistyped Stellar address");
 });
 
 test("reads Nigerian numbers however they are written", () => {

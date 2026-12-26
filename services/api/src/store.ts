@@ -75,7 +75,6 @@ const SCHEMA = `
     expires_at   INTEGER NOT NULL,
     phone        TEXT,
     ngn          INTEGER,
-    lock_tx      TEXT,
     end_tx       TEXT,
     problem      TEXT,
     drill        INTEGER NOT NULL DEFAULT 0,
@@ -110,8 +109,6 @@ export interface LinkRow {
 /** What every record that moves by itself has in common. */
 export interface Moving {
   state: string;
-  /** The transaction that brought the USDC in, saved just before it is sent. */
-  lock_tx: string | null;
   /** The transaction that settled it. */
   end_tx: string | null;
   /** Why it did not go as planned, for the person to read. */
@@ -150,6 +147,8 @@ export interface PaymentRow extends Moving {
   ngn: number | null;
   /** The payer's signed authorization. */
   entry: string | null;
+  /** The transaction that brought the USDC in, saved just before it is sent. */
+  lock_tx: string | null;
   /** The receipt. */
   preimage: string | null;
 }
@@ -161,12 +160,13 @@ export interface IncomingRow extends Moving {
   receiver: string;
   link_id: string | null;
   note: string;
+  /** What the receiver gets. The terms promise this, or a hair less. */
   amount: string;
   msat: number;
   invoice: string;
   /** What the provider signed. See `promiseTerms` in the SDK. */
   terms: string;
-  /** Secret until the receiver has been paid. Null when only the receiver knows it. */
+  /** Secret until the receiver has been paid. Null once it was thrown away. */
   preimage: string | null;
   expires_at: number;
   /** Set when it buys airtime. `amount` is then 0, because nobody gets USDC. */

@@ -59,5 +59,7 @@ test("never pays more than it was told, or another invoice than the one it was g
   offer({ amount: "10.01", invoice: "lnbcrt1mine" });
   await assert.rejects(skyjar.pay({ to: "lnbcrt1mine" }, { most: "10" }), /costs 10.01 USDC, more than 10/);
   offer({ amount: "10", invoice: "lnbcrt1theirs" });
-  await assert.rejects(skyjar.pay({ to: "lnbcrt1mine" }, { most: "10" }), /not the invoice you gave/);
+  for (const to of ["lnbcrt1mine", "LNBCRT1MINE", "lightning:lnbcrt1mine", "bitcoin:bcrt1q?lightning=lnbcrt1mine"]) {
+    await assert.rejects(skyjar.pay({ to }, { most: "10" }), /not the invoice you gave/, to);
+  }
 });

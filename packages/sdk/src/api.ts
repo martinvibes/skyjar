@@ -115,8 +115,6 @@ export type IncomingState =
   | "waiting"
   /** The Lightning money has arrived and is on hold. */
   | "held"
-  /** The receiver's USDC is locked in the contract until they show their secret. */
-  | "locked"
   /** The receiver has their USDC. Only now is the Lightning money taken. */
   | "delivered"
   | "settled"
@@ -147,7 +145,6 @@ export interface Incoming {
   expiresAt: number;
   /** The receipt, once the receiver has been paid over Lightning. */
   preimage: string | null;
-  lockTx: string | null;
   endTx: string | null;
   problem: string | null;
   drill: boolean;
@@ -161,8 +158,6 @@ export interface InvoiceRequest {
   usdc?: string;
   sats?: number;
   note?: string;
-  /** Lock the USDC first, for this hash. Only the receiver knows its secret. */
-  hash?: string;
   /** Test networks only: the provider keeps the money. */
   drill?: boolean;
 }

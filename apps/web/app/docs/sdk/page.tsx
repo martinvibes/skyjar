@@ -105,7 +105,8 @@ await courier.send(calls.claimUnpaid(TESTNET, invoice, receipt, terms)); // afte
         </p>
         <p>
           Before it signs, the SDK rebuilds the contract call from the payment you were shown and compares it with what the server sent. If they
-          differ in anything, it refuses. The contract&rsquo;s address is part of the SDK, so a server can&rsquo;t send you to another one.
+          differ in anything, it refuses. It also refuses an invoice that a provider did not sign for you, or that no deposit covers. The
+          contract&rsquo;s address is part of the SDK, so a server can&rsquo;t send you to another one.
         </p>
       </div>
 

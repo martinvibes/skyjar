@@ -32,7 +32,6 @@ const GOING_OUT: Record<Payment["state"], Word> = {
 const COMING_IN: Record<Incoming["state"], Word> = {
   waiting: { text: "Waiting", tone: "wait", moved: false },
   held: { text: "Arriving", tone: "wait" },
-  locked: { text: "Locked for you", tone: "wait" },
   delivered: { text: "Received", tone: "ok" },
   settled: { text: "Received", tone: "ok" },
   returning: { text: "Going back", tone: "wait" },

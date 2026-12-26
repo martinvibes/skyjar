@@ -19,6 +19,7 @@ import {
   sha256,
   Skyjar,
   SkyjarError,
+  stroopsFor,
   TESTNET,
   termsHash,
   toHex,
@@ -77,7 +78,7 @@ const stories: Record<string, () => Promise<void>> = {
     const link = await ben.createLink({ title: "Logo design", usdc: "3", once: true });
     const paid = await paidByTestWallet(ben, await ben.linkInvoice(link.id));
     assert.equal(paid.state, "settled", paid.problem ?? "");
-    assert.ok(toStroops(paid.amount) >= toStroops("3") && toStroops(paid.amount) < toStroops("3.001"));
+    assert.equal(paid.amount, "3");
     assert.equal((await ben.link(link.id)).open, false);
     await assert.rejects(ben.linkInvoice(link.id), /paid already/);
     assert.equal((await ben.links())[0]?.payments, 1);
@@ -139,8 +140,9 @@ const stories: Record<string, () => Promise<void>> = {
     // Nobody asks the provider. The receipt goes straight to the contract.
     const courier = await Courier.hire(deployment);
     await courier.send(calls.claimUnpaid(deployment, asked.invoice, receipt, asked.terms));
-    const owed = toStroops(asked.amount);
+    const owed = stroopsFor(BigInt(asked.msat), readPromise(asked.terms)!.msatPerUsdc);
     assert.equal((await ben.balance()) - before, owed + owed / 10n);
+    assert.ok(owed > toStroops("3.9999"), "all of the 4 USDC he asked for");
     assert.equal((await ben.follow(asked)).state, "made_good");
     await assert.rejects(
       courier.send(calls.claimUnpaid(deployment, asked.invoice, receipt, asked.terms)),
