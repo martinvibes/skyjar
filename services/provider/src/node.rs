@@ -19,6 +19,7 @@ fn parse_network(name: &str) -> Network {
 
 pub fn build_node(cfg: &Config) -> anyhow::Result<Node> {
     let mut builder = Builder::from_config(NodeConfig::default());
+    builder.set_log_facade_logger();
     builder.set_storage_dir_path(cfg.storage_dir.clone());
     builder.set_network(parse_network(&cfg.network));
     if !cfg.esplora_url.is_empty() {

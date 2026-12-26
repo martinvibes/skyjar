@@ -7,7 +7,7 @@
  *   const wallet = skyjar.lightningWallet({ signer, maxUsdcPerPayment: "1" });
  *   await wallet.payInvoice(invoiceFromAny402);
  */
-import { Address, Keypair, TransactionBuilder, rpc, xdr } from "@stellar/stellar-sdk";
+import { Address, Asset, BASE_FEE, Keypair, Operation, TransactionBuilder, rpc, xdr } from "@stellar/stellar-sdk";
 import { keypairSigner, type SkyjarSigner } from "./signer";
 import type {
   CashoutOptions,
@@ -143,6 +143,20 @@ export class Skyjar {
     };
   }
 
+  /**
+   * Pay a payment link with USDC on Stellar. The signer's USDC goes into a
+   * hashlock escrow that the receiver unlocks with their secret; if they
+   * never claim, it returns to the signer after the deadline.
+   */
+  async escrowLink(id: string, opts: { signer: SkyjarSigner | Keypair }): Promise<PaymentLink> {
+    const signer = toSigner(opts.signer);
+    const payer = signer.publicKey();
+    const cfg = await this.config();
+    const { xdr } = await this.call<{ xdr: string }>("POST", `/v1/requests/${id}/escrow-tx`, { payer });
+    const signed = await signPayTx(xdr, signer, payer, { networkPassphrase: cfg.networkPassphrase, rpcUrl: cfg.rpcUrl });
+    return this.call<PaymentLink>("POST", `/v1/requests/${id}/escrow-submit`, { xdr: signed });
+  }
+
   claimLink(id: string, secret: string): Promise<PaymentLink> {
     return this.call("POST", `/v1/requests/${id}/claim`, { secret });
   }
@@ -168,6 +182,41 @@ export class Skyjar {
   }
   verifyDelivery(hash: string) {
     return this.call<{ delivery: unknown }>("GET", `/v1/verify/delivery/${hash}`);
+  }
+
+  /**
+   * Sandbox faucet: give an address test USDC on testnet. Creates the account
+   * with friendbot if needed, adds the USDC trustline (signed by the signer),
+   * then asks the API to mint.
+   */
+  async sandboxFund(opts: { signer: SkyjarSigner | Keypair; usdc?: string }): Promise<{ address: string; usdc: string; txHash: string }> {
+    const signer = toSigner(opts.signer);
+    const address = signer.publicKey();
+    const cfg = await this.config();
+    const server = new rpc.Server(cfg.rpcUrl, { allowHttp: cfg.rpcUrl.startsWith("http://") });
+    let account = await server.getAccount(address).catch(() => null);
+    if (!account) {
+      await this.call("POST", "/v1/sandbox/fund-xlm", { address });
+      for (let i = 0; i < 20 && !account; i++) {
+        await sleep(1000);
+        account = await server.getAccount(address).catch(() => null);
+      }
+      if (!account) throw new SkyjarError(502, "friendbot did not fund the account");
+    }
+    const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: cfg.networkPassphrase })
+      .addOperation(Operation.changeTrust({ asset: new Asset("USDC", cfg.usdcIssuer), limit: "922337203685.4775807" }))
+      .setTimeout(60)
+      .build();
+    const signed = await signer.signTransaction(tx.toXDR(), cfg.networkPassphrase);
+    const sent = await server.sendTransaction(TransactionBuilder.fromXDR(signed, cfg.networkPassphrase));
+    if (sent.status === "ERROR") throw new SkyjarError(502, `trustline transaction failed: ${JSON.stringify(sent.errorResult)}`);
+    for (let i = 0; i < 40; i++) {
+      const res = await server.getTransaction(sent.hash);
+      if (res.status === rpc.Api.GetTransactionStatus.SUCCESS) break;
+      if (res.status === rpc.Api.GetTransactionStatus.FAILED) throw new SkyjarError(502, "trustline transaction failed");
+      await sleep(1200);
+    }
+    return this.call("POST", "/v1/sandbox/faucet", { address, usdc: opts.usdc ?? "100" });
   }
 
   /** `<name>@<domain>` Lightning address for the configured domain. */
@@ -204,7 +253,9 @@ export class SkyjarError extends Error {
 }
 
 function toSigner(s: SkyjarSigner | Keypair): SkyjarSigner {
-  return s instanceof Keypair ? keypairSigner(s) : s;
+  // Duck-type rather than `instanceof`: a Keypair may come from another copy
+  // of @stellar/stellar-sdk (e.g. the app's own dependency tree).
+  return typeof (s as SkyjarSigner).signTransaction === "function" ? (s as SkyjarSigner) : keypairSigner(s as Keypair);
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -216,10 +267,13 @@ function bytesToHex(bytes: Uint8Array): string {
 }
 
 /**
- * Sign the provider-built `pay` transaction:
- *  - every authorization entry addressed to the payer is signed with
- *    authorizeEntry (scoped to this contract call, expiring soon), then
- *  - the envelope is signed.
+ * Sign the provider-built `pay` transaction: every authorization entry
+ * addressed to the payer is signed with authorizeEntry (scoped to this
+ * contract call, expiring soon).
+ *
+ * The envelope itself is NOT signed by the payer: Stellar only accepts
+ * envelope signatures from signers of the source account, and the source is
+ * the provider. The provider co-signs the final envelope when it submits.
  */
 export async function signPayTx(
   envelopeXdr: string,
@@ -252,5 +306,5 @@ export async function signPayTx(
     signed.push(entry);
   }
   ihf.auth(signed);
-  return signer.signTransaction(tx.toXDR(), net.networkPassphrase);
+  return tx.toXDR();
 }

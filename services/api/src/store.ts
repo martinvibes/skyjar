@@ -65,6 +65,10 @@ export interface RequestRecord {
   lockDeadline?: number;
   lockTxHash?: string;
   claimTxHash?: string;
+  /** How the USDC got locked: a Lightning payer (provider lock) or a Stellar payer (escrow). */
+  paidVia?: "lightning" | "escrow";
+  /** Deadline proposed to a Stellar payer for the escrow. */
+  escrowDeadline?: number;
   createdAt: number;
 }
 

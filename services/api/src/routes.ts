@@ -14,6 +14,7 @@ import { providerClient } from "./provider";
 import { feeOn, getRate, invoiceFromLnurlp, stroopsToUsdc, usdcForMsat, usdcToStroops } from "./quotes";
 import { resolveInput, routeOf } from "./resolve";
 import {
+  buildEscrowTx,
   buildPayTx,
   contractWrites,
   getDelivery,
@@ -86,6 +87,7 @@ app.get("/v1/config", (c) =>
   c.json({
     contractId: config.contractId,
     tokenId: config.tokenId,
+    usdcIssuer: config.usdcIssuer,
     networkPassphrase: config.networkPassphrase,
     rpcUrl: config.rpcUrl,
     domain: config.domain,
@@ -377,6 +379,7 @@ function requestView(r: RequestRecord) {
     lockDeadline: r.lockDeadline,
     lockTxHash: r.lockTxHash,
     claimTxHash: r.claimTxHash,
+    paidVia: r.paidVia,
     createdAt: r.createdAt,
   };
 }
@@ -423,6 +426,38 @@ app.post("/v1/requests/:id/invoice", async (c) => {
   return c.json(requestView(r));
 });
 
+/**
+ * A Stellar payer paying a link with USDC: the payer's USDC goes into a
+ * hashlock escrow. Returns the transaction for the payer to authorize.
+ */
+app.post("/v1/requests/:id/escrow-tx", async (c) => {
+  const r = db.requests.get(c.req.param("id"));
+  if (!r) throw new HttpError(404, "request not found");
+  if (!r.paymentHash) throw new HttpError(409, "the receiver has not created this link's invoice yet");
+  if (r.state !== "awaiting_payment" && r.state !== "awaiting_invoice") throw new HttpError(409, `request is ${r.state}`);
+  const { payer } = parseBody(z.object({ payer: z.string().regex(G_ADDRESS) }), await c.req.json());
+  const deadline = unix() + 3600;
+  const { xdr } = await buildEscrowTx({ payer, receiver: r.receiver, amount: BigInt(r.amount), hashHex: r.paymentHash, deadline });
+  r.escrowDeadline = deadline;
+  db.requests.put(r);
+  return c.json({ id: r.id, xdr, deadline, amount: stroopsToUsdc(r.amount) });
+});
+
+app.post("/v1/requests/:id/escrow-submit", async (c) => {
+  const r = db.requests.get(c.req.param("id"));
+  if (!r) throw new HttpError(404, "request not found");
+  if (r.state !== "awaiting_payment" && r.state !== "awaiting_invoice") throw new HttpError(409, `request is ${r.state}`);
+  const { xdr } = parseBody(z.object({ xdr: z.string().min(10) }), await c.req.json());
+  const res = await submitSignedXdr(xdr);
+  r.state = "locked";
+  r.lockTxHash = res.txHash;
+  r.lockDeadline = r.escrowDeadline ?? unix() + 3600;
+  r.paidVia = "escrow";
+  db.requests.put(r);
+  addEvent("request.escrowed", r.id, res.txHash);
+  return c.json(requestView(r));
+});
+
 app.post("/v1/requests/:id/claim", async (c) => {
   const r = db.requests.get(c.req.param("id"));
   if (!r) throw new HttpError(404, "request not found");
@@ -437,12 +472,14 @@ app.post("/v1/requests/:id/claim", async (c) => {
   r.claimTxHash = res.txHash;
   db.requests.put(r);
   addEvent("request.claimed", r.id, res.txHash);
-  try {
-    await providerClient.claimHeld(r.paymentHash, r.claimableAmountMsat ?? 0, preimage);
-  } catch (err) {
-    // The receiver already has their USDC; a failed Lightning settle just
-    // means the payer's Lightning payment is returned to them.
-    addEvent("request.settle_failed", r.id, (err as Error).message);
+  if (r.paidVia !== "escrow") {
+    try {
+      await providerClient.claimHeld(r.paymentHash, r.claimableAmountMsat ?? 0, preimage);
+    } catch (err) {
+      // The receiver already has their USDC; a failed Lightning settle just
+      // means the payer's Lightning payment is returned to them.
+      addEvent("request.settle_failed", r.id, (err as Error).message);
+    }
   }
   return c.json(requestView(r));
 });
@@ -486,17 +523,22 @@ app.get("/lnurlp/:name/callback", async (c) => {
 
 // ---- Verification helpers -----------------------------------------------------
 
+/** JSON replacer: contract values come back as bigint and bytes. */
+function plain(v: unknown): unknown {
+  return JSON.parse(JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? x.toString() : x)));
+}
+
 app.get("/v1/verify/lock/:hash", async (c) => {
   const lock = await getLock(c.req.param("hash"));
-  return c.json({ lock });
+  return c.json({ lock: plain(lock) });
 });
 app.get("/v1/verify/payment/:hash", async (c) => {
   const payment = await getPayment(c.req.param("hash"));
-  return c.json({ payment });
+  return c.json({ payment: plain(payment) });
 });
 app.get("/v1/verify/delivery/:hash", async (c) => {
   const delivery = await getDelivery(c.req.param("hash"));
-  return c.json({ delivery });
+  return c.json({ delivery: plain(delivery) });
 });
 
 // ---- Wallet helpers (testnet convenience) ---------------------------------------
@@ -504,8 +546,22 @@ app.get("/v1/verify/delivery/:hash", async (c) => {
 app.get("/v1/wallet/:address", async (c) => {
   const address = c.req.param("address");
   if (!G_ADDRESS.test(address)) throw new HttpError(400, "not a Stellar address");
-  const stroops = await usdcBalance(address);
+  let stroops: bigint;
+  try {
+    stroops = await usdcBalance(address);
+  } catch {
+    // No trustline yet (or unfunded account): the balance is zero.
+    stroops = 0n;
+  }
   return c.json({ address, usdc: stroopsToUsdc(stroops) });
+});
+
+/** Create a brand-new testnet account with friendbot (10000 XLM) so it can hold a trustline. */
+app.post("/v1/sandbox/fund-xlm", async (c) => {
+  const { address } = parseBody(z.object({ address: z.string().regex(G_ADDRESS) }), await c.req.json());
+  const res = await fetch(`https://friendbot.stellar.org?addr=${address}`, { signal: AbortSignal.timeout(20_000) });
+  if (!res.ok && res.status !== 400) throw new HttpError(502, `friendbot returned ${res.status}`);
+  return c.json({ address, funded: true });
 });
 
 const faucetSchema = z.object({ address: z.string().regex(G_ADDRESS), usdc: z.string().regex(/^\d+(\.\d{1,7})?$/).optional() });

@@ -13,7 +13,7 @@ import {
 import { keypairSigner, signPayTx } from "../src";
 
 
-test("signPayTx signs the payer's auth entry and the envelope", async () => {
+test("signPayTx signs the payer's auth entry and leaves the envelope to the provider", async () => {
   const payer = Keypair.random();
   const provider = Keypair.random();
   const args = new xdr.InvokeContractArgs({
@@ -43,6 +43,7 @@ test("signPayTx signs the payer's auth entry and the envelope", async () => {
   assert.equal(creds.signatureExpirationLedger(), 999_999);
   assert.notEqual(creds.signature().switch().name, "scvVoid");
   assert.equal(Address.fromScAddress(creds.address()).toString(), payer.publicKey());
+  assert.equal(parsed.signatures.length, 0); // the provider co-signs the envelope at submit
 });
 
 test("signPayTx refuses a transaction that is not a contract call", async () => {

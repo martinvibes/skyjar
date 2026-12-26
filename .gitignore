@@ -9,6 +9,9 @@ dist/
 .DS_Store
 
 skyjar-provider-data*/
+skyjar-bitcoind-data*/
+skyjar-wallet-data*/
+skyjar-api-state.json
 
 apps/web/dist/
 *.tsbuildinfo

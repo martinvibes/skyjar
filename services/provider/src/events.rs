@@ -2,6 +2,8 @@
 
 use std::sync::Arc;
 
+use ldk_node::lightning::ln::channelmanager::PaymentId;
+use ldk_node::payment::PaymentKind;
 use ldk_node::{Event, Node};
 
 use crate::state::Store;
@@ -12,19 +14,49 @@ pub async fn run(node: Arc<Node>, store: Arc<Store>) {
         let res: Result<(), ()> = match &event {
             Event::PaymentClaimable { payment_hash, claimable_amount_msat, claim_deadline, .. } => {
                 let hash = hex::encode(payment_hash.0);
-                store.with(|s| {
-                    let msat = s
-                        .held
-                        .get(&hash)
-                        .map(|h| h.msat)
-                        .unwrap_or(*claimable_amount_msat);
-                    if let Some(held) = s.held.get_mut(&hash) {
-                        held.status = "claimable".to_string();
-                        held.claim_deadline = *claim_deadline;
+                let is_instant = store.with(|s| s.instant.contains_key(&hash));
+                if is_instant {
+                    // Lightning-address invoice: the preimage is ours and the terms
+                    // are committed in the description hash, so claim right away.
+                    // PaymentReceived follows and the API delivers USDC from deposit.
+                    let preimage = node.payment(&PaymentId(payment_hash.0)).and_then(|p| match p.kind {
+                        PaymentKind::Bolt11 { preimage, .. } => preimage,
+                        _ => None,
+                    });
+                    match preimage {
+                        Some(p) => match node.bolt11_payment().claim_for_hash(*payment_hash, *claimable_amount_msat, p) {
+                            Ok(()) => {
+                                let preimage_hex = hex::encode(p.0);
+                                store.with(|s| {
+                                    crate::state::push_event(s, "instant_claimed", &hash, *claimable_amount_msat, Some(preimage_hex), None);
+                                });
+                                Ok(())
+                            }
+                            Err(e) => {
+                                eprintln!("instant claim failed: {e:?}");
+                                Ok(())
+                            }
+                        },
+                        None => {
+                            eprintln!("instant invoice {hash} has no stored preimage");
+                            Ok(())
+                        }
                     }
-                    crate::state::push_event(s, "claimable", &hash, msat, None, *claim_deadline);
-                });
-                Ok(())
+                } else {
+                    store.with(|s| {
+                        let msat = s
+                            .held
+                            .get(&hash)
+                            .map(|h| h.msat)
+                            .unwrap_or(*claimable_amount_msat);
+                        if let Some(held) = s.held.get_mut(&hash) {
+                            held.status = "claimable".to_string();
+                            held.claim_deadline = *claim_deadline;
+                        }
+                        crate::state::push_event(s, "claimable", &hash, msat, None, *claim_deadline);
+                    });
+                    Ok(())
+                }
             }
             Event::PaymentSuccessful { payment_hash, payment_preimage, fee_paid_msat, .. } => {
                 let hash = hex::encode(payment_hash.0);

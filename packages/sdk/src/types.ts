@@ -1,6 +1,7 @@
 export interface SkyjarConfig {
   contractId: string;
   tokenId: string;
+  usdcIssuer: string;
   networkPassphrase: string;
   rpcUrl: string;
   domain: string;
@@ -63,6 +64,7 @@ export interface PaymentLink {
   lockDeadline?: number;
   lockTxHash?: string;
   claimTxHash?: string;
+  paidVia?: "lightning" | "escrow";
   createdAt: number;
 }
 

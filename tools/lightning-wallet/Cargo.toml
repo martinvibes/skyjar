@@ -1,0 +1,15 @@
+[package]
+name = "skyjar-lightning-wallet"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "A second Lightning node that plays 'any other wallet' in the local demo: creates invoices, pays invoices, opens a channel to the provider."
+
+[dependencies]
+ldk-node = "0.7.1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time"] }
+axum = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+hex = "0.4"

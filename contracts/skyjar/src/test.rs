@@ -364,6 +364,48 @@ fn unclaimed_lock_returns_to_provider_after_deadline() {
     assert_eq!(s.client.get_lock(&hash).unwrap().state, LockState::Returned);
 }
 
+#[test]
+fn escrow_claim_with_secret_and_refund_after_deadline() {
+    let s = setup();
+    let payer = Address::generate(&s.env);
+    let receiver = Address::generate(&s.env);
+    let token_admin = token::StellarAssetClient::new(&s.env, &s.token);
+    token_admin.mint(&payer, &10_0000000);
+
+    // Claim path: receiver reveals the secret, gets the payer's USDC.
+    let secret = [23u8; 32];
+    let preimage = hex32(&s.env, secret);
+    let hash = hex32(&s.env, sha256_of(&secret));
+    s.client.escrow(&payer, &receiver, &2_0000000, &hash, &(START + 600));
+    assert_eq!(balance(&s.env, &s.token, &payer), 8_0000000);
+    assert_eq!(s.client.get_lock(&hash).unwrap().state, LockState::Open);
+    s.client.claim(&preimage);
+    assert_eq!(balance(&s.env, &s.token, &receiver), 2_0000000);
+    assert_eq!(balance(&s.env, &s.token, &payer), 8_0000000);
+
+    // Refund path: never claimed, payer gets it back after the deadline.
+    let hash2 = hex32(&s.env, sha256_of(&[24u8; 32]));
+    s.client.escrow(&payer, &receiver, &3_0000000, &hash2, &(START + 600));
+    assert!(s.client.try_return_lock(&hash2).is_err());
+    advance(&s.env, 601);
+    s.client.return_lock(&hash2);
+    assert_eq!(balance(&s.env, &s.token, &payer), 8_0000000);
+    assert_eq!(s.client.get_lock(&hash2).unwrap().state, LockState::Returned);
+}
+
+#[test]
+fn escrow_rejects_duplicate_hash_and_zero_amount() {
+    let s = setup();
+    let payer = Address::generate(&s.env);
+    let receiver = Address::generate(&s.env);
+    token::StellarAssetClient::new(&s.env, &s.token).mint(&payer, &10_0000000);
+    let hash = hex32(&s.env, sha256_of(&[25u8; 32]));
+    s.client.escrow(&payer, &receiver, &1_0000000, &hash, &(START + 600));
+    assert!(s.client.try_escrow(&payer, &receiver, &1_0000000, &hash, &(START + 600)).is_err());
+    let hash2 = hex32(&s.env, sha256_of(&[26u8; 32]));
+    assert!(s.client.try_escrow(&payer, &receiver, &0, &hash2, &(START + 600)).is_err());
+}
+
 // -------------------------------------------------------------------------
 // Money in, instant + claim_unpaid
 // -------------------------------------------------------------------------

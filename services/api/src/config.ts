@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
@@ -16,6 +17,22 @@ function loadDeployment(): Record<string, string | number | null> {
 const deployment = loadDeployment();
 const env = process.env;
 
+/**
+ * A secret from the environment, or from the Stellar CLI keystore by key name
+ * (`stellar keys secret <name>`) so local dev never has to put keys in env
+ * files or shell history.
+ */
+function secret(envName: string, keyNameEnv: string): string {
+  if (env[envName]) return env[envName] as string;
+  const name = env[keyNameEnv];
+  if (!name) return "";
+  try {
+    return execFileSync("stellar", ["keys", "secret", name], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {
+    return "";
+  }
+}
+
 export const config = {
   port: Number(env.PORT ?? 8788),
   publicUrl: env.SKYJAR_PUBLIC_URL ?? `http://localhost:${env.PORT ?? 8788}`,
@@ -25,12 +42,13 @@ export const config = {
     env.SKYJAR_NETWORK_PASSPHRASE ?? String(deployment.networkPassphrase ?? "Test SDF Network ; September 2015"),
   contractId: env.SKYJAR_CONTRACT_ID ?? String(deployment.skyjarContract ?? ""),
   tokenId: env.SKYJAR_TOKEN_ID ?? String(deployment.usdcToken ?? ""),
+  usdcIssuer: env.SKYJAR_USDC_ISSUER ?? String(deployment.usdcIssuer ?? ""),
   /** 1 USDC = 10^7 stroops */
   usdcDecimals: 7,
   provider: {
     name: env.SKYJAR_PROVIDER_NAME ?? "skyjar-1",
     /** Stellar secret of the provider operator. Server-side only. */
-    stellarSecret: env.SKYJAR_PROVIDER_SECRET ?? "",
+    stellarSecret: secret("SKYJAR_PROVIDER_SECRET", "SKYJAR_PROVIDER_KEY"),
     /** Compressed hex pubkey of the provider's Lightning node. */
     nodePubkey: env.SKYJAR_PROVIDER_NODE_PUBKEY ?? "",
     controlUrl: env.SKYJAR_PROVIDER_URL ?? "http://127.0.0.1:8787",
@@ -57,6 +75,6 @@ export const config = {
     paycrestBaseUrl: env.PAYCREST_BASE_URL ?? "https://api.paycrest.io",
   },
   /** Test USDC issuer secret; enables the sandbox faucet. Never commit it. */
-  issuerSecret: env.SKYJAR_ISSUER_SECRET ?? "",
+  issuerSecret: secret("SKYJAR_ISSUER_SECRET", "SKYJAR_ISSUER_KEY"),
   stateFile: env.SKYJAR_STATE_FILE ?? "",
 };

@@ -354,7 +354,45 @@ impl Skyjar {
         Ok(())
     }
 
-    /// After the deadline an unclaimed lock returns to the provider.
+    /// A Stellar payer locks their own USDC for `receiver` against a hash.
+    /// The receiver claims it by revealing the secret preimage with `claim`;
+    /// if they never do, anyone can call `return_lock` after the deadline and
+    /// the USDC goes back to the payer. Used for payment links paid in USDC.
+    pub fn escrow(
+        env: Env,
+        payer: Address,
+        receiver: Address,
+        amount: i128,
+        hash: BytesN<32>,
+        deadline: u64,
+    ) -> Result<(), Error> {
+        payer.require_auth();
+        if amount <= 0 {
+            return Err(Error::InvalidAmount);
+        }
+        let now = env.ledger().timestamp();
+        if deadline < now.saturating_add(MIN_DEADLINE_GAP) {
+            return Err(Error::DeadlineTooSoon);
+        }
+        if env.storage().persistent().has(&DataKey::Lock(hash.clone())) {
+            return Err(Error::DuplicateLock);
+        }
+        let token = Self::token(env.clone());
+        token::TokenClient::new(&env, &token).transfer(&payer, &env.current_contract_address(), &amount);
+
+        // A payer escrow is stored as a Lock whose `provider` field is the
+        // payer: that is who `return_lock` refunds after the deadline.
+        let record = Lock { provider: payer.clone(), receiver: receiver.clone(), amount, deadline, state: LockState::Open };
+        set_persistent(&env, &DataKey::Lock(hash.clone()), &record);
+        env.events().publish(
+            (Symbol::new(&env, "escrow_opened"), hash),
+            (payer, receiver, amount, deadline),
+        );
+        Ok(())
+    }
+
+    /// After the deadline an unclaimed lock (or payer escrow) returns to
+    /// whoever funded it.
     pub fn return_lock(env: Env, hash: BytesN<32>) -> Result<(), Error> {
         let mut lock = get_lock(&env, &hash)?;
         if lock.state != LockState::Open {

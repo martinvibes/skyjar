@@ -1,0 +1,23 @@
+{
+  "name": "skyjar",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Skyjar — the fourth rail: Stellar USDC to Bitcoin Lightning and back, without a custodian in the middle.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build:web": "npm --prefix apps/web run build",
+    "start:api": "npm --prefix services/api run start",
+    "typecheck": "npm --prefix services/api run typecheck && npm --prefix packages/sdk run typecheck && npm --prefix apps/web run typecheck",
+    "test": "npm --prefix services/api test && npm --prefix packages/sdk test && (cd contracts/skyjar && cargo test)",
+    "e2e:local": "tsx scripts/e2e-local.ts"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "^14.6.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}

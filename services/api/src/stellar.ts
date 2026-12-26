@@ -112,7 +112,11 @@ export async function invokeAs(secret: string, method: string, args: xdr.ScVal[]
   return waitForTx(sent.hash);
 }
 
-/** Sandbox faucet: mint test USDC to an address, signed by the test issuer. */
+/**
+ * Sandbox faucet: mint test USDC to an address, signed by the test issuer.
+ * The recipient must already hold a USDC trustline (the wallet adds it — see
+ * `sandboxFund` in the SDK — because the issuer cannot add one for someone else).
+ */
 export async function mintTestUsdc(address: string, stroops: bigint): Promise<{ txHash: string }> {
   if (!config.issuerSecret) throw new Error("SKYJAR_ISSUER_SECRET is not set (faucet disabled)");
   const kp = Keypair.fromSecret(config.issuerSecret);
@@ -142,8 +146,9 @@ export interface PayTxInput {
 
 /**
  * Build the `pay` transaction for a payer. The provider is the source account
- * (it pays the network fee and signs), so the returned XDR only needs the
- * payer's authorization entry and signature.
+ * (it pays the network fee) but does NOT sign here: the payer has to modify
+ * the auth entries before anyone signs the envelope, so the provider's
+ * signature is added in `submitSignedXdr` over the final bytes.
  */
 export async function buildPayTx(input: PayTxInput): Promise<{ xdr: string; paymentHash: string }> {
   const kp = providerKeypair();
@@ -166,14 +171,51 @@ export async function buildPayTx(input: PayTxInput): Promise<{ xdr: string; paym
   const sim = await server.simulateTransaction(tx);
   if (rpc.Api.isSimulationError(sim)) throw new Error(`simulate pay: ${sim.error}`);
   const prepared = rpc.assembleTransaction(tx, sim).build();
-  prepared.sign(kp);
   const parsed = await view<{ payment_hash: Buffer }>("parse_invoice", [sc.bytes(invoiceBytes)]);
   return { xdr: prepared.toXDR(), paymentHash: Buffer.from(parsed.payment_hash).toString("hex") };
 }
 
-/** Submit a payer-signed transaction. */
+export interface EscrowTxInput {
+  payer: string;
+  receiver: string;
+  amount: bigint;
+  hashHex: string;
+  deadline: number;
+}
+
+/**
+ * Build the `escrow` transaction for a payer paying a payment link with USDC.
+ * Like `pay`, the provider is the fee source and the payer signs only the
+ * authorization entry; the provider co-signs the envelope at submit.
+ */
+export async function buildEscrowTx(input: EscrowTxInput): Promise<{ xdr: string }> {
+  const kp = providerKeypair();
+  const account = await server.getAccount(kp.publicKey());
+  const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: config.networkPassphrase })
+    .addOperation(
+      contract().call(
+        "escrow",
+        sc.addr(input.payer),
+        sc.addr(input.receiver),
+        sc.i128(input.amount),
+        sc.hash32(input.hashHex),
+        sc.u64(input.deadline),
+      ),
+    )
+    .setTimeout(120)
+    .build();
+  const sim = await server.simulateTransaction(tx);
+  if (rpc.Api.isSimulationError(sim)) throw new Error(`simulate escrow: ${sim.error}`);
+  return { xdr: rpc.assembleTransaction(tx, sim).build().toXDR() };
+}
+
+/**
+ * Submit a payer-signed transaction. The provider co-signs the envelope here,
+ * after the payer's authorization entries are final.
+ */
 export async function submitSignedXdr(signedXdr: string): Promise<{ txHash: string; value: unknown }> {
   const tx = TransactionBuilder.fromXDR(signedXdr, config.networkPassphrase);
+  tx.sign(providerKeypair());
   const sent = await server.sendTransaction(tx);
   if (sent.status === "ERROR") throw new Error(`submit failed: ${JSON.stringify(sent.errorResult)}`);
   return waitForTx(sent.hash);

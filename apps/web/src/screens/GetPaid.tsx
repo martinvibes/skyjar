@@ -112,8 +112,8 @@ export default function GetPaid({ wallet, config, refreshBalance, navigate }: Pr
         <Label>Locked · payment link</Label>
         <h3 className="title-sm">Ask for a specific amount.</h3>
         <p className="sub">
-          The USDC is locked on Stellar the moment your payer&apos;s Lightning payment arrives. You claim it with a secret that
-          never leaves this browser.
+          Your payer can pay with USDC on Stellar (hashlock escrow) or from any Lightning wallet (the provider locks USDC the
+          moment the held invoice is paid). Either way you claim it with a secret that never leaves this browser.
         </p>
         <div className="row">
           <input className="input amount" placeholder="USDC" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />

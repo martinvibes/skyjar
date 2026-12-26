@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Keypair } from "@stellar/stellar-sdk";
 import type { SkyjarConfig } from "@skyjar/sdk";
-import { apiGet, apiPost, short, skyjar } from "./api";
+import { apiGet, short, skyjar } from "./api";
 import Airtime from "./screens/Airtime";
 import CashOut from "./screens/CashOut";
 import GetPaid from "./screens/GetPaid";
@@ -63,7 +63,7 @@ export default function App() {
     setFaucetBusy(true);
     setBanner(null);
     try {
-      const r = await apiPost<{ usdc: string; txHash: string }>("/v1/sandbox/faucet", { address: wallet.publicKey(), usdc: "100" });
+      const r = await skyjar.sandboxFund({ signer: wallet, usdc: "100" });
       setBanner(`Minted ${r.usdc} test USDC → ${short(r.txHash, 8, 8)}`);
       await refreshBalance();
     } catch (e) {

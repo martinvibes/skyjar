@@ -2,11 +2,17 @@
   "network": "testnet",
   "rpcUrl": "https://soroban-testnet.stellar.org",
   "networkPassphrase": "Test SDF Network ; September 2015",
-  "skyjarContract": "CBWHOSF3WHBHZPNPODRI6ZZCLA7YJPB3N7ANFYIWIYKEB34UEGFGQIPO",
+  "skyjarContract": "CCB2VUR7JJ7O3EL5PJKJZM2ULJLNLEXZTXDQVT2MYEX6JDDNJIZRY62X",
   "usdcToken": "CDRJIVOUMLEKC3R3KTPWWXARFIX6PACHG2NH4A3BHUMLN6ZISNRNCWAQ",
   "usdcIssuer": "GDTDO37FIRQWMDU2ANZQ2NTGGIN27HDZLBVT5MHGRGJT5ERPI7IJG34K",
   "noticePeriodSeconds": 604800,
   "deployedAt": "2026-12-26",
   "deployer": "GCLDIHDPJ2HPUR2RVAPLTOUEDFZZ7JRABP46F6IZJFA55JOUQFMZPHXQ",
-  "wasmSha256": "6a2c2cca60c2e2e9e3a7024332a77db92158773c859fa8f1a69bbc19bbc91d83"
+  "wasmSha256": "b8523ca4048c2518d0f485595fb17ab451c6347275124425f7b4a7d2045b38d4",
+  "previousContracts": [
+    {
+      "contract": "CBWHOSF3WHBHZPNPODRI6ZZCLA7YJPB3N7ANFYIWIYKEB34UEGFGQIPO",
+      "note": "first deployment; superseded by escrow() for USDC-paid links"
+    }
+  ]
 }

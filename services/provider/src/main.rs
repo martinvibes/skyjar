@@ -23,6 +23,8 @@ use anyhow::Context;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    // RUST_LOG=ldk_node=debug shows the node's own log lines.
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
     let cfg = config::Config::from_env();
     let store = Arc::new(state::Store::open(&cfg.storage_dir)?);
     let node = Arc::new(node::build_node(&cfg)?);

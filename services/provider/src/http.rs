@@ -10,6 +10,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use ldk_node::bitcoin::hashes::Hash as _;
 use ldk_node::bitcoin::hashes::sha256::Hash as Sha256;
+use ldk_node::lightning::ln::channelmanager::PaymentId;
 use ldk_node::lightning_types::payment::{PaymentHash, PaymentPreimage};
 use ldk_node::lightning::routing::router::RouteParametersConfig;
 use ldk_node::lightning_invoice::{Bolt11Invoice, Bolt11InvoiceDescription, Description};
@@ -176,6 +177,15 @@ async fn pay(State(s): State<AppState>, Json(req): Json<PayReq>) -> ApiResult {
         max_total_cltv_expiry_delta: req.max_total_cltv_expiry_delta,
         ..Default::default()
     };
+    // A payment link's invoice was issued by this same node as a hold invoice,
+    // so LDK's payment store already has a pending inbound record under this
+    // hash. Remove it before sending, otherwise send() rejects the invoice as
+    // a duplicate payment. The channel manager still tracks the inbound HTLC;
+    // only the store entry is dropped.
+    let is_held = s.store.with(|st| st.held.contains_key(&payment_hash));
+    if is_held {
+        let _ = s.node.remove_payment(&PaymentId(invoice.payment_hash().to_byte_array()));
+    }
     s.node
         .bolt11_payment()
         .send(&invoice, Some(route_params))

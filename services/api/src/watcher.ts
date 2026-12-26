@@ -58,6 +58,7 @@ export async function handleProviderEvent(ev: ProviderEvent): Promise<void> {
         req.lockDeadline = deadline;
         req.lockTxHash = res.txHash;
         req.claimableAmountMsat = ev.msat;
+        req.paidVia = "lightning";
         db.requests.put(req);
         addEvent("request.locked", req.id, res.txHash);
       } catch (err) {
