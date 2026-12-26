@@ -57,19 +57,39 @@ provider by the node that signed the invoice.
 
 ### Money in, locked — payment links
 
-1. The payer's browser generates `secret`, keeps it, and sends only
-   `hash = sha256(secret)` to the provider.
-2. The provider returns a Lightning invoice for that hash (a *held* invoice:
+The receiver creates a link. Their browser generates `secret`, keeps it, and
+sends only `hash = sha256(secret)` to the server. The receiver gets USDC by
+revealing `secret`; until then nobody — not the provider, not the server —
+can move the money. Two ways to fund the same link:
+
+**Paid from any Lightning wallet**
+
+1. The provider returns a Lightning invoice for that hash (a *held* invoice:
    the provider cannot collect until it learns `secret`).
-3. The payer pays the invoice from any Lightning wallet.
-4. The provider calls `lock(provider, receiver, amount, hash, deadline)`,
+2. The payer pays the invoice from any Lightning wallet.
+3. The provider calls `lock(provider, receiver, amount, hash, deadline)`,
    moving USDC into the contract for `receiver`.
-5. The page sees the lock on Stellar and reveals `secret`.
-6. Anyone calls `claim(secret)`: USDC goes to `receiver` (fixed at lock time).
+4. The page sees the lock on Stellar and reveals `secret`.
+5. Anyone calls `claim(secret)`: USDC goes to `receiver` (fixed at lock time).
    The provider reads `secret` from the chain and collects the Lightning
    payment.
-7. `return_lock(hash)` returns the USDC to the provider after the deadline if
+6. `return_lock(hash)` returns the USDC to the provider after the deadline if
    nobody ever claimed.
+
+**Paid with USDC on Stellar (escrow)**
+
+1. The payer calls `escrow(payer, receiver, amount, hash, deadline)`: their
+   USDC goes into the contract under the same `Lock` record, with the payer
+   standing in for the provider as the refund party. No Lightning, no bond, no
+   provider signature.
+2. The page sees the lock and reveals `secret` to the receiver.
+3. Anyone calls `claim(secret)`: USDC goes to `receiver`.
+4. `return_lock(hash)` refunds the payer after the deadline if the receiver
+   never claims.
+
+This is also why USDC-paid links do not go through the provider's own Lightning
+node: LDK cannot route a self-payment in this topology, and more importantly a
+custodian in the middle is exactly what Skyjar removes.
 
 ### Money in, instant — Lightning addresses
 
@@ -79,7 +99,10 @@ provider by the node that signed the invoice.
 2. The provider is paid immediately and calls
    `deliver(provider, payment_hash, receiver, amount)`, which moves USDC from
    its deposit to `receiver` and records the delivery.
-3. If the provider never delivers, anyone with the receipt (`invoice` +
+3. The provider's node claims the instant invoice the moment it is claimable
+   (it already knows the preimage) and then calls `deliver`. The invoice is
+   never held, so the payer's Lightning payment settles at once.
+4. If the provider never delivers, anyone with the receipt (`invoice` +
    `preimage`) calls `claim_unpaid(invoice, preimage, terms, receiver)`.
    The contract verifies the invoice, the preimage, the description hash and
    the terms, then pays `receiver` from the provider's deposit: the amount owed
@@ -126,15 +149,39 @@ Rules the provider follows or loses money (see `docs/THREATS.md`):
 
 ## The API, SDK and app
 
-- `services/api` — stateless HTTP API + LNURL server. Never holds keys or
-  money; it prices, builds transactions and watches.
-- `packages/sdk` — TypeScript client used by the app, the airtime demo and the
-  agent example.
-- `apps/web` — the app: Pay box, Get paid, payment link, airtime, receipts.
+- `services/api` — HTTP API + LNURL server + web host. It prices, builds
+  transactions for the provider operator, submits them, and watches the
+  provider's event feed to move payment state forward. It holds no funds: the
+  only key it uses is the provider operator's, read from the Stellar CLI
+  keystore at startup (`SKYJAR_PROVIDER_KEY`), and every transaction it signs
+  is the same contract call the operator could make by hand.
+- `packages/sdk` — TypeScript client used by the app and the examples
+  (`examples/payroll.ts`, `examples/agent.ts`). `lightningWallet()` gives an
+  agent holding only Stellar USDC a Lightning payer interface.
+- `apps/web` — the app: Pay box, Get paid, hosted payment link, airtime,
+  cash out.
 
 ## What is simulated
 
-- Lightning runs on **Mutinynet** (a public signet with 30-second blocks)
-  during the hackathon; the contract runs on Stellar **testnet**.
-- Airtime uses the supplier's sandbox: no real top-up is sent.
+- The contract runs on Stellar **testnet**; Lightning runs on a local
+  **regtest** network in the one-command demo (`scripts/demo.sh`), or on
+  **Mutinynet** (a public signet) for a shared node. Mainnet is the same code
+  with mainnet parameters.
+- Airtime uses a sandbox: no real top-up is sent.
 - Cash out to local currency (Paycrest) is designed and stubbed, not live.
+
+## Deployment
+
+Current testnet deployment (`deployments/testnet.json`):
+
+| | |
+|---|---|
+| Skyjar contract | `CCB2VUR7JJ7O3EL5PJKJZM2ULJLNLEXZTXDQVT2MYEX6JDDNJIZRY62X` |
+| wasm sha256 | `b8523ca4048c2518d0f485595fb17ab451c6347275124425f7b4a7d2045b38d4` |
+| Test USDC SAC | `CDRJIVOUMLEKC3R3KTPWWXARFIX6PACHG2NH4A3BHUMLN6ZISNRNCWAQ` |
+| USDC issuer | `GDTDO37FIRQWMDU2ANZQ2NTGGIN27HDZLBVT5MHGRGJT5ERPI7IJG34K` |
+| Provider operator | `GDDQP5FRLKB77NGNM47LLISL4NYRA7JASAVOZYM4E76VDMCBAAZQORC2` |
+
+`scripts/setup-testnet.sh` performs a fresh deployment from the Stellar CLI
+keystore; `scripts/demo.sh` brings up the full local stack against whatever
+contract is in `deployments/testnet.json`.
