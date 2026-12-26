@@ -1,0 +1,9 @@
+{
+  "network": "testnet",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "contract": "CBMVRM3XNNMSHNHWXZAGEGJK35BFA6MOGT4UPZBV2M44DDZV4ME3ROTC",
+  "token": "CDRJIVOUMLEKC3R3KTPWWXARFIX6PACHG2NH4A3BHUMLN6ZISNRNCWAQ",
+  "issuer": "GDTDO37FIRQWMDU2ANZQ2NTGGIN27HDZLBVT5MHGRGJT5ERPI7IJG34K",
+  "wasmHash": "4246cf560886dfa4cea83ac0edcd7743145ecfd218e16952ca9e54d259489776"
+}

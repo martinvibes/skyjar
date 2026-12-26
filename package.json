@@ -1,23 +1,37 @@
 {
   "name": "skyjar",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Skyjar — the fourth rail: Stellar USDC to Bitcoin Lightning and back, without a custodian in the middle.",
+  "description": "Pay anyone on Lightning from USDC on Stellar, and get paid in USDC from any Lightning wallet.",
   "license": "MIT",
   "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "workspaces": [
+    "packages/*",
+    "services/api",
+    "apps/web"
+  ],
   "scripts": {
-    "build:web": "npm --prefix apps/web run build",
-    "start:api": "npm --prefix services/api run start",
-    "typecheck": "npm --prefix services/api run typecheck && npm --prefix packages/sdk run typecheck && npm --prefix apps/web run typecheck",
-    "test": "npm --prefix services/api test && npm --prefix packages/sdk test && (cd contracts/skyjar && cargo test)",
-    "e2e:local": "tsx scripts/e2e-local.ts"
+    "dev": "npm run dev -w @skyjar/web",
+    "stack": "tsx scripts/stack.ts",
+    "deploy:contract": "tsx scripts/deploy-contract.ts",
+    "build": "npm run build -w @skyjar/web",
+    "typecheck": "tsc -p scripts && npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint -w @skyjar/web",
+    "test": "npm run test --workspaces --if-present",
+    "test:contract": "cargo test --manifest-path contracts/Cargo.toml",
+    "test:lightning": "cargo test --manifest-path services/lightning/Cargo.toml",
+    "e2e": "tsx scripts/e2e.ts"
   },
   "dependencies": {
-    "@stellar/stellar-sdk": "^14.6.1"
+    "@skyjar/sdk": "*",
+    "@stellar/stellar-sdk": "^17.5.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "tsx": "^4.19.0",
-    "typescript": "^5.7.0"
+    "tsx": "^4.23.0",
+    "typescript": "^5.9.0"
   }
 }

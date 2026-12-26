@@ -1,24 +1,22 @@
 {
   "name": "@skyjar/sdk",
-  "version": "0.1.0",
-  "description": "Skyjar client: pay Lightning invoices with Stellar USDC, get paid over Lightning, and give agents a Lightning wallet.",
+  "version": "0.2.0",
+  "description": "Pay Lightning invoices from USDC on Stellar, get paid in USDC over Lightning, and check every receipt yourself.",
   "license": "MIT",
   "type": "module",
-  "main": "src/index.ts",
-  "types": "src/index.ts",
   "exports": {
     ".": "./src/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --test --import tsx test/*.test.ts"
+    "test": "node --test --import tsx 'test/**/*.test.ts'"
   },
   "dependencies": {
-    "@stellar/stellar-sdk": "^14.6.1"
+    "@stellar/stellar-sdk": "^17.5.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "tsx": "^4.19.0",
-    "typescript": "^5.7.0"
+    "tsx": "^4.23.0",
+    "typescript": "^5.9.0"
   }
 }
