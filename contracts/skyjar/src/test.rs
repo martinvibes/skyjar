@@ -496,3 +496,149 @@ fn join_rejects_bad_key_and_reuse() {
     let res = s.client.try_join(&other, &reused, &1_0000000);
     assert_eq!(res.err().unwrap().unwrap(), Error::NodeKeyInUse);
 }
+
+// -------------------------------------------------------------------------
+// Randomised book-balance test
+// -------------------------------------------------------------------------
+
+/// Small deterministic PRNG so the test is reproducible.
+struct Rng(u64);
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.0 >> 33
+    }
+    fn below(&mut self, n: u64) -> u64 {
+        self.next() % n
+    }
+}
+
+#[test]
+fn books_balance_after_random_hostile_actions() {
+    let s = setup();
+    let seller = Address::generate(&s.env);
+    StellarAssetClient::new(&s.env, &s.token).mint(&seller, &5_000_0000000);
+
+    const N: usize = 24;
+    // Pool of invoices for money out: secret k -> hash -> invoice.
+    let mut pay_secrets = [[0u8; 32]; N];
+    let mut pay_hashes = [[0u8; 32]; N];
+    let mut invoices: Vec<Bytes> = Vec::new();
+    for k in 0..N {
+        let mut sec = [0u8; 32];
+        sec[0] = k as u8 + 1;
+        sec[1] = 0xA5;
+        pay_secrets[k] = sec;
+        pay_hashes[k] = sha256_of(&sec);
+        let inv = make_invoice(&s.node, pay_hashes[k], Some(50_000), Some("rand"), None, 200_000, START);
+        invoices.push(bytes(&s.env, &inv));
+    }
+    // Pool of lock hashes.
+    let mut lock_secrets = [[0u8; 32]; N];
+    let mut lock_hash_list = [[0u8; 32]; N];
+    for k in 0..N {
+        let mut sec = [0u8; 32];
+        sec[0] = k as u8 + 1;
+        sec[1] = 0x5A;
+        lock_secrets[k] = sec;
+        lock_hash_list[k] = sha256_of(&sec);
+    }
+
+    let mut rng = Rng(0xC0FFEE);
+    for step in 0..250u32 {
+        let k = rng.below(N as u64) as usize;
+        let amt = (1 + rng.below(50)) as i128 * 100000; // 0.01 .. 0.50 USDC
+        let bond = (1 + rng.below(20)) as i128 * 100000;
+        let now = s.env.ledger().timestamp();
+        match rng.below(9) {
+            0 => {
+                // pay (may fail: duplicate / expired / deadline)
+                let _ = s.client.try_pay(
+                    &s.payer,
+                    &s.provider,
+                    &amt,
+                    &bond,
+                    &invoices[k],
+                    &(now + 300),
+                );
+            }
+            1 => {
+                // claim with the payment preimage
+                let _ = s.client.try_claim(&hex32(&s.env, pay_secrets[k]));
+            }
+            2 => {
+                // claim with the lock preimage
+                let _ = s.client.try_claim(&hex32(&s.env, lock_secrets[k]));
+            }
+            3 => {
+                let _ = s.client.try_cancel_payment(&hex32(&s.env, pay_hashes[k]));
+            }
+            4 => {
+                // lock
+                let _ = s.client.try_lock(
+                    &s.provider,
+                    &s.receiver,
+                    &amt,
+                    &hex32(&s.env, lock_hash_list[k]),
+                    &(now + 300),
+                );
+            }
+            5 => {
+                // deliver against an arbitrary hash
+                let mut h = [0u8; 32];
+                h[0] = k as u8 + 1;
+                h[1] = 0x77;
+                let _ = s.client.try_deliver(&s.provider, &hex32(&s.env, h), &s.receiver, &amt);
+            }
+            6 => {
+                // order
+                let _ = s.client.try_order(&(k as u64 + 1), &s.payer, &seller, &amt, &bond, &(now + 300));
+            }
+            7 => {
+                match rng.below(3) {
+                    0 => { let _ = s.client.try_settle_order(&(k as u64 + 1)); }
+                    1 => { let _ = s.client.try_cancel_order(&(k as u64 + 1)); }
+                    _ => { let _ = s.client.try_refund_order(&(k as u64 + 1)); }
+                }
+            }
+            _ => {
+                // jump forward in time and try every deadline-bound refund
+                advance(&s.env, 1 + rng.below(400));
+                let _ = s.client.try_refund_payment(&hex32(&s.env, pay_hashes[k]));
+                let _ = s.client.try_return_lock(&hex32(&s.env, lock_hash_list[k]));
+            }
+        }
+
+        // Recompute what the contract owes from its own books.
+        let mut owed: i128 = 0;
+        if let Some(p) = s.client.get_provider(&s.provider) {
+            owed += p.deposit;
+        }
+        for h in pay_hashes.iter() {
+            if let Some(p) = s.client.get_payment(&hex32(&s.env, *h)) {
+                if p.state == EscrowState::Open {
+                    owed += p.amount + p.bond;
+                }
+            }
+        }
+        for h in lock_hash_list.iter() {
+            if let Some(l) = s.client.get_lock(&hex32(&s.env, *h)) {
+                if l.state == LockState::Open {
+                    owed += l.amount;
+                }
+            }
+        }
+        for id in 1..=(N as u64) {
+            if let Some(o) = s.client.get_order(&id) {
+                if o.state == EscrowState::Open {
+                    owed += o.amount + o.bond;
+                }
+            }
+        }
+        owed += s.client.pending(&s.payer) + s.client.pending(&s.provider)
+            + s.client.pending(&s.receiver) + s.client.pending(&seller);
+
+        let held = balance(&s.env, &s.token, &s.contract);
+        assert_eq!(held, owed, "books diverged at step {} (k={})", step, k);
+    }
+}
