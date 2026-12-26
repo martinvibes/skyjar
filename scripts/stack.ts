@@ -7,7 +7,8 @@
  *   npm run stack -- provider wallet    only some of it
  *
  * Needs bitcoind and Rust. Without them, `docker compose up --build` does the
- * same. The first run makes test keys and a contract of its own.
+ * same. The first run makes test keys and a contract of its own. Settings come
+ * from `.env`, except the ones below, which make the parts fit together.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -50,6 +51,7 @@ const services: Record<string, { command: string[]; env: Record<string, string>;
     cwd: resolve(ROOT, "services/api"),
     env: {
       ...(ownContract && { SKYJAR_DEPLOYMENT: DEPLOYMENT }),
+      PORT: "8788",
       SKYJAR_DB: data("api.sqlite"),
       SKYJAR_BLOCK_SECONDS: "30",
       SKYJAR_WALLET_URL: "http://127.0.0.1:8789",
@@ -62,6 +64,7 @@ const services: Record<string, { command: string[]; env: Record<string, string>;
     cwd: resolve(ROOT, "apps/web"),
     env: {
       ...(ownContract && { NEXT_PUBLIC_SKYJAR_DEPLOYMENT: readFileSync(DEPLOYMENT, "utf8") }),
+      PORT: "3000",
       SKYJAR_API_URL: "http://127.0.0.1:8788",
       NEXT_PUBLIC_SITE_URL: "http://localhost:3000",
     },
@@ -80,7 +83,7 @@ if (names.includes("provider") || names.includes("wallet")) run("cargo", ["build
 const running: ChildProcess[] = [];
 for (const name of names) {
   const { command, env, cwd } = services[name]!;
-  const child = spawn(command[0]!, command.slice(1), { cwd: cwd ?? ROOT, env: { ...env, ...process.env } });
+  const child = spawn(command[0]!, command.slice(1), { cwd: cwd ?? ROOT, env: { ...process.env, ...env } });
   const label = name.padEnd(9);
   const print = (chunk: Buffer) => {
     for (const line of chunk.toString().split("\n")) if (line.trim()) console.log(`${label}${line}`);

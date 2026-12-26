@@ -1,60 +1,67 @@
-# Cash out to local currency (Paycrest) — in the works
+# Cash out, in the works
 
-**Status: designed and stubbed, not live.** The API lists the corridors it
-will support (`GET /v1/cashout/options`), the app shows them with an
-"In the works" badge, and `POST /v1/cashout` returns `501 planned` without
-moving any funds. Nothing in this document pretends to have sent a naira.
+Someone who is paid in USDC often wants naira or shillings, in a bank account
+or on a phone. We want to do that through [Paycrest](https://www.paycrest.io).
+**No code pays out today.** The [Cash out](https://skyjar.vercy.fun/cash-out)
+screen shows where the money could go, and says that it does not work yet. This
+page is the plan.
 
-Cash out is not the main idea. Skyjar is the rail between Stellar USDC and
-Bitcoin Lightning; cashing out to a bank account or mobile money is the last
-mile for people who receive USDC on Skyjar and want local currency.
+## What Paycrest does
 
-## Why Paycrest
+You lock a stablecoin in Paycrest's contract. One of its providers pays your
+bank account or mobile wallet from its own local money. Paycrest checks that it
+arrived, and only then does the provider get the stablecoin. If nobody pays you,
+you get it back. It is the same idea as Skyjar, with a bank transfer in the
+place of a Lightning payment.
 
-[Paycrest](https://www.paycrest.io/) runs an on-chain settlement protocol for
-fiat payouts: a sender locks a stablecoin on-chain, a network of liquidity
-providers pays the beneficiary's bank or mobile-money account locally, and the
-provider is settled on-chain once the payout is confirmed. It supports the
-corridors our users ask for first — Nigeria (NGN) at the top — alongside KES,
-GHS, UGX, TZS, XOF, XAF, INR, CNY and AED.
+We asked its live API in December 2026 where it pays out:
 
-## Planned flow
-
-1. The user picks an amount, a corridor and a beneficiary (name, account
-   number, institution) in **Cash out**.
-2. `POST /v1/cashout` asks the API for a Paycrest order quote (amount, fee,
-   rate, expiry) and returns it to the user for confirmation.
-3. On confirmation the user's Stellar account signs one Soroban transaction
-   that sends USDC to the Paycrest settlement address (or, later, to a Skyjar
-   escrow order keyed by the Paycrest order id so a failed payout refunds via
-   `refund_order`).
-4. The API creates the Paycrest order with the on-chain transaction hash and
-   polls (or receives a webhook for) its status: `pending` → `fulfilled` /
-   `refunded`.
-5. The app shows the payout status with the Paycrest order id; a refunded
-   order is returned to the user's Stellar account.
-
-## What is already in the repo
-
-- `services/api/src/cashout.ts` — corridor list, request shape, planned
-  response, and the `SKYJAR_CASHOUT_MODE` switch (`planned` by default).
-- `GET /v1/cashout/options`, `POST /v1/cashout` in `services/api/src/routes.ts`.
-- `apps/web/src/screens/CashOut.tsx` — corridor picker, preview, clear
-  "in the works" state.
-- SDK: `skyjar.cashoutOptions()`, `skyjar.cashout(request)`.
-
-## What is left to go live
-
-- Paycrest API credentials (`PAYCREST_API_KEY`, `PAYCREST_BASE_URL`) and a
-  Paycrest recipient/account registration for the operator.
-- The order create/status calls in `cashout.ts` and the escrow-order variant
-  for refunds.
-- Webhook endpoint with signature verification.
-- Corridor and limit testing on a Paycrest sandbox.
-
-## Environment
-
-| Variable | Default | Meaning |
+| Currency | Banks | Mobile money |
 |---|---|---|
-| `SKYJAR_CASHOUT_MODE` | `planned` | `live` enables the Paycrest calls |
-| `PAYCREST_BASE_URL` | `https://api.paycrest.io` | Paycrest API base URL |
+| Nigerian naira | 448 | |
+| Kenyan shilling | 40 | 2 |
+| Ghanaian cedi | 29 | 3 |
+| Tanzanian shilling | 51 | 3 |
+| Ugandan shilling | | 2 |
+| Rwandan franc | | 2 |
+| Zambian kwacha | | 3 |
+
+## What is in the way
+
+Paycrest does not take USDC on Stellar. It works on Ethereum, Base, Arbitrum,
+Polygon, BNB Smart Chain, Celo, Starknet, Tron and Solana. So somebody has to
+hold dollars on one of those, and that is what a Skyjar provider would do.
+
+## The plan
+
+1. You choose an amount and a bank account or a phone number.
+2. You sign an `order`. The contract holds your USDC, and the provider's bond
+   next to it.
+3. The provider opens an order at Paycrest for the same amount, with its own
+   USDC on another network.
+4. When Paycrest says the money arrived, the provider calls `settle_order` and
+   gets your USDC and its bond back.
+5. If the payout fails, the provider calls `cancel_order` and you have your USDC
+   back at once. If the provider goes quiet, anyone can call `refund_order`
+   after the deadline, and you get the bond too.
+
+The contract already has these calls, and [airtime](https://skyjar.vercy.fun/airtime)
+uses them today.
+
+## What you would have to trust
+
+The provider's word that you were paid, as with airtime. The contract cannot see
+a bank account, and it cannot see Paycrest either. A provider that lies takes
+your money. A bond does not help there, because only silence costs a provider
+its bond. This is why cash out is not at the centre of Skyjar: a Lightning
+receipt proves something, and a bank transfer does not.
+
+## What is left to build
+
+| Piece | Where |
+|---|---|
+| A Paycrest account for the provider, and its API key | Outside this repository |
+| A wallet with USDC on Base, and a way to refill it | `services/api` |
+| A flow that opens, follows and settles a Paycrest order | `services/api/src/flows`, next to airtime |
+| Asking for a bank account, and checking whose it is | `apps/web`, the Cash out screen |
+| Limits and identity checks that the law asks for | Before any real money |

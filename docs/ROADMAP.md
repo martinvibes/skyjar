@@ -1,44 +1,28 @@
-# Skyjar roadmap
+# Roadmap
 
-What is shipped, what is next, and what is deliberately out of scope.
+[Live, simulated, planned](https://skyjar.vercy.fun/docs/status) says what works
+today. This is what comes after, in this order.
 
-## Shipped (Stellar testnet + local regtest Lightning)
+1. **An audit, then real money.** The contract cannot be fixed once people use
+   it, so someone else has to look for mistakes first.
+2. **Other people's Lightning wallets.** Today's nodes stand on a private
+   Bitcoin test chain. The node can already join Mutinynet, a public test
+   network, with a change of settings. After that comes Bitcoin itself.
+3. **More than one provider.** The contract takes anyone who leaves a deposit.
+   The API and the SDK still have to compare their offers and pick one.
+4. **Receiving with your own secret.** With `lock` and `claim_lock` the provider
+   never has the chance to keep a payment. The contract has both. The app does
+   not use them yet.
+5. **Cash out to a bank or mobile money.** The plan is in
+   [CASHOUT.md](CASHOUT.md).
+6. **Airtime that arrives.** A real reseller behind the `topUp` function in
+   [airtime.ts](../services/api/src/flows/airtime.ts). The money already moves
+   the way it would.
 
-- Soroban contract with no admin and no upgrade key: on-chain BOLT11 parsing
-  and signature recovery; `pay` / `claim` / `cancel_payment` /
-  `refund_payment`; `lock` / `escrow` / `return_lock`; `deliver` /
-  `claim_unpaid`; `order` / `settle_order` / `cancel_order` / `refund_order`;
-  `join` / `top_up` / `leave` / `withdraw`; `collect`.
-- Provider service (Rust, LDK) with held invoices, instant invoices,
-  automatic claim-and-deliver for Lightning addresses, and a control API.
-- API: quotes with spread refusal, payments, payment links (Lightning and
-  USDC escrow), LNURL server for Lightning addresses, receipts
-  (`/v1/verify/*`), `claim-unpaid`, sandbox faucet, airtime sandbox, cash-out
-  corridor listing.
-- SDK: `pay`, `createLink` / `escrowLink` / `claimLink`, `claimUnpaid`,
-  `lightningWallet` for agents, `sandboxFund`, `topUp`, `cashoutOptions`.
-- Web app: Pay, Get paid, hosted payment link page, Airtime, Cash out.
-- Demo stack: one command (`scripts/demo.sh`), e2e check, catch-the-cheat
-  demo, payroll and agent examples.
-- 22 contract tests, API and SDK unit tests, strict typecheck.
+## What we will not add
 
-## Next
-
-1. **Cash out with Paycrest** — wire the planned flow in `docs/CASHOUT.md`:
-   order create, escrow-backed refund, webhook, sandbox testing.
-2. **Mainnet** — mainnet USDC SAC, real Lightning liquidity and channel
-   management, a longer notice period, a real domain for Lightning addresses.
-3. **Multiple providers** — the contract already keys providers by address
-   and node key; the API should quote across providers and pick the best
-   bonded offer.
-4. **Real airtime supplier** — replace the sandbox behind the existing
-   `order` / `settle_order` flow.
-5. **Persistent state and observability** — database-backed API state,
-   structured logs, provider health alerts.
-
-## Not in scope
-
-- Yield, earn, staking or lending.
-- A Skyjar token.
-- Custody: Skyjar never holds user funds; the contract does.
-- Payroll as a product — it is a thin SDK example (`examples/payroll.ts`).
+- **A token.** Nothing here needs one.
+- **Yield, lending or staking.** Money in Skyjar is on its way to someone.
+- **Accounts that we hold.** Your key stays yours.
+- **A payroll product.** [payroll.ts](../examples/payroll.ts) pays a list of
+  people in 38 lines. That is where we stop.
