@@ -79,15 +79,13 @@ export function createServices(config: Config) {
 
 /** Do something again and again, but never twice at the same time. */
 function every(ms: number, what: string, work: () => Promise<void> | void): void {
-  let lastProblem = "";
+  const report = reporter(what);
   const run = async () => {
     try {
       await work();
-      lastProblem = "";
+      report(null);
     } catch (error) {
-      const problem = String(error instanceof Error ? error.message : error);
-      if (problem !== lastProblem) console.error(`${what}: ${problem}`);
-      lastProblem = problem;
+      report(error);
     }
     setTimeout(run, ms).unref();
   };
@@ -96,12 +94,23 @@ function every(ms: number, what: string, work: () => Promise<void> | void): void
 
 /** Other services may still be starting, so keep trying. */
 async function untilDone(what: string, work: () => Promise<void>): Promise<void> {
+  const report = reporter(what);
   for (let wait = 1_000; ; wait = Math.min(wait * 2, 30_000)) {
     try {
       return await work();
     } catch (error) {
-      console.error(`${what}: ${error instanceof Error ? error.message : error}`);
+      report(error);
       await new Promise((resolve) => setTimeout(resolve, wait));
     }
   }
+}
+
+/** Logs a problem when it starts and when it is over, not every time it is met. */
+function reporter(what: string): (error: unknown) => void {
+  let last = "";
+  return (error) => {
+    const problem = error === null ? "" : error instanceof Error ? error.message : String(error);
+    if (problem !== last) console.error(`${what}: ${problem || "working again"}`);
+    last = problem;
+  };
 }

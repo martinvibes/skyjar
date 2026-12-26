@@ -92,6 +92,8 @@ export class LightningNode {
       },
       body: body && JSON.stringify(body),
       signal: AbortSignal.timeout(20_000),
+    }).catch((cause: Error) => {
+      throw new Error("Lightning node: no answer", { cause });
     });
   }
 }

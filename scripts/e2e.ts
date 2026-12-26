@@ -5,8 +5,11 @@
  *   npm run e2e                                  the server on this machine
  *   npm run e2e -- https://api.example.com       any other one
  *   npm run e2e -- <address> refund cheat        only stories with these words
+ *
+ * SKYJAR_DEPLOYMENT names the file of a contract of your own.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { Keypair, xdr } from "@stellar/stellar-sdk";
 import {
   AgentWallet,
@@ -24,13 +27,15 @@ import {
   termsHash,
   toHex,
   toStroops,
+  type Deployment,
   type Incoming,
 } from "@skyjar/sdk";
 
 const [first, ...rest] = process.argv.slice(2);
 const apiUrl = first?.startsWith("http") ? first : "http://127.0.0.1:8788";
 const words = first?.startsWith("http") ? rest : process.argv.slice(2);
-const deployment = TESTNET;
+const { SKYJAR_DEPLOYMENT: file } = process.env;
+const deployment = file ? (JSON.parse(readFileSync(file, "utf8")) as Deployment) : TESTNET;
 
 const stories: Record<string, () => Promise<void>> = {
   async "pays a Lightning invoice, and the receipt fits the contract"() {

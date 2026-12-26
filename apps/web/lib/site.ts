@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-const url = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+/** The API writes links and Lightning addresses for this site, wherever a copy of it runs. */
+const url = process.env.NEXT_PUBLIC_SITE_URL ?? "https://skyjar.vercy.fun";
 
 export const SITE = {
   name: "Skyjar",

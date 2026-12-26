@@ -4,13 +4,13 @@
  *
  *   npx tsx examples/payroll.ts shop=2.50 ada@wallet.example=40
  *
- * It pays from SKYJAR_SECRET, or from a new test wallet. SKYJAR_API_URL says
- * which server to use, and the one on this machine is the default.
+ * It pays from SKYJAR_SECRET, or from a new test wallet, through the public
+ * Skyjar. SKYJAR_API_URL names another one.
  */
 import { Keypair } from "@stellar/stellar-sdk";
 import { keypairSigner, Skyjar, TESTNET } from "@skyjar/sdk";
 
-const { SKYJAR_SECRET: secret, SKYJAR_API_URL: apiUrl = "http://127.0.0.1:8788" } = process.env;
+const { SKYJAR_SECRET: secret, SKYJAR_API_URL: apiUrl = "https://skyjar.vercy.fun" } = process.env;
 const people = process.argv.slice(2).map((entry) => entry.split("=") as [to: string, usdc: string]);
 if (!people.length || people.some(({ length }) => length !== 2)) {
   console.error("Say who gets how much: npx tsx examples/payroll.ts shop=2.50 ada@wallet.example=40");

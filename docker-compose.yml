@@ -2,8 +2,9 @@
 #
 #   docker compose up --build        then open http://localhost:3000
 #
-# The first run makes its own test keys and its own copy of the contract. They
-# stay in the `api` volume until `docker compose down --volumes`.
+# The first start takes a few minutes. It compiles the Lightning node, makes
+# test keys and a contract of its own, and builds the site for that contract.
+# They stay until `docker compose down --volumes`.
 
 x-lightning: &lightning
   build: services/lightning
@@ -75,17 +76,16 @@ services:
       wallet: { condition: service_started }
 
   web:
-    build:
-      context: .
-      dockerfile: apps/web/Dockerfile
-      args:
-        SKYJAR_API_URL: http://api:8788
-        NEXT_PUBLIC_SITE_URL: http://localhost:3000
+    build: { context: ., dockerfile: apps/web/Dockerfile }
     image: skyjar-web
     restart: unless-stopped
+    environment:
+      SKYJAR_API_URL: http://api:8788
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+    volumes: ["api:/data:ro"]
     ports: ["3000:3000"]
     depends_on:
-      api: { condition: service_started }
+      setup: { condition: service_completed_successfully }
 
 volumes:
   bitcoind:

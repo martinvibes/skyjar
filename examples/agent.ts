@@ -5,13 +5,13 @@
  * Required" with an invoice (L402). The program only has USDC on Stellar.
  * Skyjar pays the invoice, and its receipt opens the service.
  *
- *   npx tsx examples/agent.ts                            against the server on this machine
- *   npx tsx examples/agent.ts https://skyjar.example     against any other one
+ *   npx tsx examples/agent.ts                            against the public Skyjar
+ *   npx tsx examples/agent.ts http://localhost:3000      against your own
  */
 import { Keypair } from "@stellar/stellar-sdk";
 import { AgentWallet, keypairSigner, Skyjar, TESTNET } from "@skyjar/sdk";
 
-const apiUrl = process.argv[2] ?? "http://127.0.0.1:8788";
+const apiUrl = process.argv[2] ?? "https://skyjar.vercy.fun";
 const signer = keypairSigner(Keypair.random(), TESTNET.networkPassphrase);
 const skyjar = new Skyjar({ apiUrl, signer });
 await skyjar.openWallet();

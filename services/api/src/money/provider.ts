@@ -10,6 +10,8 @@ import type { Wallets } from "../stellar/wallets";
 const CHANNEL_XLM = "100";
 /** Test USDC the provider makes for itself when it runs low. */
 const TEST_USDC = 100_000_0000000n;
+/** How long the last good look counts. One lost answer should not close the shop. */
+const GOOD_FOR_MS = 60_000;
 /** The contract adds a tenth on top of what a cheated receiver is owed. */
 const withPenalty = (deposit: bigint) => (deposit * 10n) / 11n;
 
@@ -29,6 +31,7 @@ export interface ProviderState {
  */
 export class Provider {
   private known: ProviderState | null = null;
+  private knownAt = 0;
   private problem = "The provider is starting up. Try again in a moment.";
 
   constructor(
@@ -63,7 +66,7 @@ export class Provider {
     await this.refresh();
   }
 
-  /** Look at everything again. */
+  /** Look at everything again. Throws if something is wrong. */
   async refresh(): Promise<void> {
     try {
       const { contract, address } = this.chain;
@@ -82,10 +85,13 @@ export class Provider {
         canPayMsat: Math.max(0, ...usable.map((channel) => channel.can_send_msat)),
         canTakeMsat: Math.max(0, ...usable.map((channel) => channel.can_receive_msat)),
       };
+      this.knownAt = Date.now();
     } catch (error) {
-      console.error(`provider: ${error instanceof Error ? error.message : error}`);
-      this.known = null;
-      this.problem = "The provider is not available right now. Nothing was moved.";
+      if (Date.now() - this.knownAt > GOOD_FOR_MS) {
+        this.known = null;
+        this.problem = "The provider is not available right now. Nothing was moved.";
+      }
+      throw error;
     }
   }
 

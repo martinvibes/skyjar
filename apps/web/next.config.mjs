@@ -2,8 +2,8 @@
 
 import { fileURLToPath } from "node:url";
 
-/** Where the API runs. Read once, when the site is built. */
-const API = process.env.SKYJAR_API_URL ?? "http://127.0.0.1:8788";
+/** Where the API runs: the public one, unless told otherwise. Read once, when the site is built. */
+const API = process.env.SKYJAR_API_URL ?? "https://api-production-fad32692.up.railway.app";
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {

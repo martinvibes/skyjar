@@ -1,19 +1,30 @@
 /**
- * Run the backend on this machine: a private Bitcoin chain, the provider's
- * Lightning node, a second node that plays everyone else's wallet, and the API.
+ * Run all of Skyjar on this machine: a private Bitcoin chain, the provider's
+ * Lightning node, a second node that plays everyone else's wallet, the API and
+ * the site, on http://localhost:3000.
  *
  *   npm run stack                       everything
  *   npm run stack -- provider wallet    only some of it
  *
- * Needs bitcoind and Rust. Without them, `docker compose up` does the same.
+ * Needs bitcoind and Rust. Without them, `docker compose up --build` does the
+ * same. The first run makes test keys and a contract of its own.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const LIGHTNING = resolve(ROOT, "services/lightning");
 const data = (name: string) => resolve(ROOT, ".data", name);
+
+const wanted = process.argv.slice(2);
+for (const file of [".env", ".env.local"]) loadEnvFile(resolve(ROOT, file));
+if (!process.env.SKYJAR_PROVIDER_SECRET && (wanted.length === 0 || wanted.includes("api"))) {
+  run("npm", ["run", "deploy:contract"], ROOT);
+  loadEnvFile(resolve(ROOT, ".env.local"));
+}
+const DEPLOYMENT = data("deployment.json");
+const ownContract = existsSync(DEPLOYMENT);
 
 const lightning = (name: string, http: number, listen: number) => ({
   command: [resolve(LIGHTNING, "target/debug/skyjar-lightning")],
@@ -38,6 +49,7 @@ const services: Record<string, { command: string[]; env: Record<string, string>;
     command: ["npx", "tsx", "watch", "--clear-screen=false", "src/index.ts"],
     cwd: resolve(ROOT, "services/api"),
     env: {
+      ...(ownContract && { SKYJAR_DEPLOYMENT: DEPLOYMENT }),
       SKYJAR_DB: data("api.sqlite"),
       SKYJAR_BLOCK_SECONDS: "30",
       SKYJAR_WALLET_URL: "http://127.0.0.1:8789",
@@ -45,9 +57,17 @@ const services: Record<string, { command: string[]; env: Record<string, string>;
       SKYJAR_BITCOIND_URL: "http://skyjar:skyjar@127.0.0.1:18443",
     },
   },
+  web: {
+    command: ["npx", "next", "dev"],
+    cwd: resolve(ROOT, "apps/web"),
+    env: {
+      ...(ownContract && { NEXT_PUBLIC_SKYJAR_DEPLOYMENT: readFileSync(DEPLOYMENT, "utf8") }),
+      SKYJAR_API_URL: "http://127.0.0.1:8788",
+      NEXT_PUBLIC_SITE_URL: "http://localhost:3000",
+    },
+  },
 };
 
-const wanted = process.argv.slice(2);
 const names = wanted.length > 0 ? wanted : Object.keys(services);
 const unknown = names.filter((name) => !(name in services));
 if (unknown.length > 0) {
@@ -55,14 +75,7 @@ if (unknown.length > 0) {
   process.exit(1);
 }
 
-if (names.includes("provider") || names.includes("wallet")) {
-  const built = spawnSync("cargo", ["build"], { cwd: LIGHTNING, stdio: "inherit" });
-  if (built.status !== 0) process.exit(1);
-}
-for (const file of [".env", ".env.local"]) {
-  const path = resolve(ROOT, file);
-  if (existsSync(path)) process.loadEnvFile(path);
-}
+if (names.includes("provider") || names.includes("wallet")) run("cargo", ["build"], LIGHTNING);
 
 const running: ChildProcess[] = [];
 for (const name of names) {
@@ -84,5 +97,15 @@ for (const name of names) {
 function stop() {
   for (const child of running) if (child.exitCode === null) child.kill("SIGTERM");
 }
+
+/** Something that has to finish before anything can start. */
+function run(command: string, args: string[], cwd: string) {
+  if (spawnSync(command, args, { cwd, stdio: "inherit" }).status !== 0) process.exit(1);
+}
+
+function loadEnvFile(path: string) {
+  if (existsSync(path)) process.loadEnvFile(path);
+}
+
 process.on("SIGINT", stop);
 process.on("SIGTERM", stop);
