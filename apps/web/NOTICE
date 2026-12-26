@@ -1,0 +1,21 @@
+Skyjar web app
+Copyright 2026 Skyjar contributors
+
+This directory (apps/web) is licensed under the Apache License, Version 2.0
+(see LICENSE in this directory). The rest of the repository is MIT licensed.
+
+It includes or is derived from the following third-party work:
+
+* The visual layer (design system, landing-page components, 3D scene, app
+  shell and docs chrome) comes from the Pari web app, Copyright 2026 The Pari
+  authors, licensed under the Apache License, Version 2.0.
+  https://github.com/martinvibes/pari
+
+* Pari's visual layer is itself derived from the sidereal-hedera web app,
+  Copyright 2026 The sidereal contributors (Rahul Guha and Poulav Bhowmick),
+  licensed under the Apache License, Version 2.0.
+  https://github.com/guha-rahul/sidereal-hedera
+
+The files taken from Pari have been modified for Skyjar: copy, branding,
+routes, navigation and data have changed. Files under components/screens,
+components/session and lib/session were written for Skyjar.
