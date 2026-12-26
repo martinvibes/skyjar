@@ -1,0 +1,12 @@
+{
+  "network": "testnet",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "skyjarContract": "CCJZOIKMXVRCUZOA6FYINCC556ZEP5U5HRVVA566MPONUS3TW5GOQHRB",
+  "usdcToken": "CDRJIVOUMLEKC3R3KTPWWXARFIX6PACHG2NH4A3BHUMLN6ZISNRNCWAQ",
+  "usdcIssuer": "GDTDO37FIRQWMDU2ANZQ2NTGGIN27HDZLBVT5MHGRGJT5ERPI7IJG34K",
+  "noticePeriodSeconds": 604800,
+  "deployedAt": "2026-12-26",
+  "deployer": "GCLDIHDPJ2HPUR2RVAPLTOUEDFZZ7JRABP46F6IZJFA55JOUQFMZPHXQ",
+  "wasmSha256": "82721d693b16555d6e4713dbb8c6512b4fd928e54bcad724b6cb9fcd08d9abf7"
+}
