@@ -1,79 +1,76 @@
 use soroban_sdk::{contracttype, Address, BytesN};
 
-/// Lifecycle of an escrowed Lightning payment (money out) or a seller order.
+/// Life of a payment or an order: money held while something happens elsewhere.
 #[contracttype]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u32)]
 pub enum EscrowState {
     Open = 0,
+    /// Done: the provider or seller was paid.
     Settled = 1,
+    /// Given up by the provider or seller: the payer was refunded.
     Cancelled = 2,
+    /// Timed out: the payer took back the money and the bond.
     Refunded = 3,
 }
 
-/// Lifecycle of a USDC lock backing a held Lightning payment (money in, locked).
 #[contracttype]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u32)]
 pub enum LockState {
     Open = 0,
     Claimed = 1,
     Returned = 2,
 }
 
-/// A registered swap provider: an operator that runs a Lightning node and a
-/// Stellar account, and puts USDC on deposit to back instant payments.
+/// Someone who runs a Lightning node and moves money between the two networks.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Provider {
-    /// Compressed secp256k1 pubkey of the provider's Lightning node.
+    /// Compressed public key of the Lightning node, proven when joining.
     pub node_pubkey: BytesN<33>,
-    /// USDC held by the contract on the provider's behalf, used to back
-    /// instant deliveries and `claim_unpaid` clawbacks.
+    /// USDC that answers for the provider's promises. Only `claim_unpaid`, and
+    /// `withdraw` after the notice, can take from it.
     pub deposit: i128,
-    /// Ledger timestamp after which `withdraw` is allowed (0 = not leaving).
+    /// When `withdraw` opens. 0 means the provider is not leaving.
     pub leave_after: u64,
 }
 
-/// Money out: the payer's USDC + the provider's bond, held until the provider
-/// reveals the preimage of `payment_hash` (or the deadline passes).
+/// Money out: USDC held until the provider shows it paid the invoice.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Payment {
     pub payer: Address,
     pub provider: Address,
-    /// USDC the provider receives on claim.
+    /// What the provider earns by paying the invoice, fee included.
     pub amount: i128,
-    /// USDC the provider staked and forfeits if it stalls or cheats.
+    /// What the provider loses to the payer if the deadline passes.
     pub bond: i128,
-    /// Invoice amount in millisatoshis.
+    /// Invoice amount in thousandths of a satoshi.
     pub msat: u64,
     pub deadline: u64,
     pub state: EscrowState,
 }
 
-/// Money in, locked: USDC reserved for `receiver` until anyone reveals the
-/// preimage of `hash`.
+/// Money in, locked: USDC that goes to `receiver` when the secret is shown.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Lock {
-    pub provider: Address,
     pub receiver: Address,
     pub amount: i128,
     pub deadline: u64,
     pub state: LockState,
 }
 
-/// Money in, instant: record that a provider has paid a receiver for a
-/// Lightning payment, so the same receipt cannot be claimed against its deposit.
+/// Money in, instant: what a provider has already paid for a Lightning payment.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Delivery {
-    pub provider: Address,
     pub receiver: Address,
     pub amount: i128,
 }
 
-/// Generic escrow for goods that can fail to arrive (airtime, data, anything
-/// a seller settles off-chain).
+/// USDC held for anything that can fail to arrive, such as airtime.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Order {
@@ -85,22 +82,17 @@ pub struct Order {
     pub state: EscrowState,
 }
 
-/// What `parse_invoice` returns: the parts of a BOLT11 invoice the contract
-/// understands. `node_pubkey` is recovered from the signature itself.
+/// The parts of a Lightning invoice the contract relies on.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct InvoiceInfo {
     pub payment_hash: BytesN<32>,
-    /// Amount in millisatoshis. 0 when the invoice has no amount.
+    /// Thousandths of a satoshi. 0 when the invoice leaves the amount open.
     pub msat: u64,
-    /// Compressed pubkey of the node that signed the invoice.
+    /// The node that signed the invoice, recovered from the signature.
     pub node_pubkey: BytesN<33>,
-    /// Unix timestamp the invoice was created.
     pub timestamp: u64,
-    /// Seconds after `timestamp` the invoice expires.
+    /// Seconds after `timestamp` until the invoice expires.
     pub expiry: u64,
-    /// True when the invoice commits to a description hash (`h` field).
-    pub has_description_hash: bool,
-    /// Description hash, if present, else zeroes.
-    pub description_hash: BytesN<32>,
+    pub description_hash: Option<BytesN<32>>,
 }

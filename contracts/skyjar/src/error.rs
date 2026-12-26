@@ -1,42 +1,45 @@
 use soroban_sdk::contracterror;
 
-/// Every failure mode of the Skyjar contract. Kept small and explicit so that
-/// a provider (or an auditor) can tell exactly why a call was refused.
+/// Why a call was refused.
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
 #[repr(u32)]
 pub enum Error {
-    // --- generic -----------------------------------------------------------
-    NotAuthorized = 1,
-    InvalidAmount = 2,
-    DeadlineTooSoon = 3,
-    DeadlinePassed = 4,
-    NotFound = 5,
-    AlreadySettled = 6,
-    InsufficientDeposit = 7,
-    NoticeNotServed = 8,
-    NothingToCollect = 9,
+    // Any call.
+    InvalidAmount = 1,
+    NotFound = 2,
+    AlreadySettled = 3,
+    /// The deadline is less than a minute away.
+    DeadlineTooSoon = 4,
+    /// Only allowed before the deadline.
+    DeadlinePassed = 5,
+    /// Only allowed after the deadline, or after a provider's notice.
+    TooEarly = 6,
+    NothingToCollect = 7,
 
-    // --- invoices ----------------------------------------------------------
+    // Invoices.
     InvoiceMalformed = 20,
     InvoiceBadChecksum = 21,
     InvoiceBadSignature = 22,
     InvoiceNoAmount = 23,
     InvoiceExpired = 24,
-    InvoiceWrongPayee = 25,
-    InvoiceDescriptionMismatch = 26,
 
-    // --- payments / locks --------------------------------------------------
-    PreimageMismatch = 30,
-    DuplicatePayment = 31,
-    DuplicateLock = 32,
+    // Payments, locks, deliveries and orders.
+    DuplicatePayment = 30,
+    DuplicateLock = 31,
+    DuplicateOrder = 32,
     AlreadyDelivered = 33,
-    TermsMalformed = 34,
-    WrongReceiver = 35,
+    PreimageMismatch = 34,
+    /// The terms are not in the format the contract reads.
+    TermsMalformed = 35,
+    /// The terms are not the ones this invoice, or this contract, was signed for.
+    TermsMismatch = 36,
 
-    // --- providers ---------------------------------------------------------
+    // Providers.
     ProviderExists = 40,
     ProviderNotFound = 41,
     NodeKeyInUse = 42,
-    BadNodeKey = 43,
+    /// The node did not sign for this provider.
+    BadNodeProof = 43,
+    InsufficientDeposit = 44,
 }
