@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Callout, DocsHeader, DocsPager } from "@/components/DocsBlocks";
 import { SITE, sourceUrl } from "@/lib/site";
+import { API_URL } from "@/lib/skyjar";
 
 export const metadata: Metadata = { title: "HTTP API" };
 
@@ -106,7 +107,15 @@ GET  /v1/payments/:id         → { "state": "locked" … "paid" … "settled", 
           <li>
             A refusal looks like <code>{`{ "error": { "code", "message" } }`}</code>, and the message can be shown to a person.
           </li>
-          <li>You can start 60 payments and 60 invoices a minute. After that the answer is 429.</li>
+          <li>
+            You can start 60 payments and 60 invoices a minute. After that the answer is 429.
+            {API_URL && (
+              <>
+                {" "}
+                Programs that call this website share that limit. At <code>{API_URL}</code> you have it to yourself.
+              </>
+            )}
+          </li>
           <li>A payment goes on without you. If your connection drops, ask again for the same payment.</li>
           <li>Any website may call the API from a browser.</li>
         </ul>

@@ -2,8 +2,10 @@
 
 import { fileURLToPath } from "node:url";
 
+const PUBLIC_API = "https://api-production-fad32692.up.railway.app";
 /** Where the API runs: the public one, unless told otherwise. Read once, when the site is built. */
-const API = process.env.SKYJAR_API_URL ?? "https://api-production-fad32692.up.railway.app";
+const { SKYJAR_API_URL: PRIVATE_API } = process.env;
+const API = PRIVATE_API ?? PUBLIC_API;
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -17,8 +19,12 @@ const nextConfig = {
   experimental: { outputFileTracingRoot: fileURLToPath(new URL("../..", import.meta.url)) },
   // The SDK is TypeScript source in this repo, not a built package.
   transpilePackages: ["@skyjar/sdk"],
-  // The site and the API share one address. Browsers need no CORS, and
-  // name@this-site is a working Lightning address.
+  // Browsers go straight to the public API. That is one hop less, and the API
+  // sees each visitor's own address, which its limits need. A private API is
+  // reached through this site instead.
+  env: { NEXT_PUBLIC_SKYJAR_API_URL: PRIVATE_API ? "" : PUBLIC_API },
+  // The API answers at this site's address too, because name@this-site has to
+  // be a working Lightning address.
   rewrites: async () => [
     { source: "/v1/:path*", destination: `${API}/v1/:path*` },
     { source: "/.well-known/lnurlp/:path*", destination: `${API}/.well-known/lnurlp/:path*` },

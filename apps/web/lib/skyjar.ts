@@ -11,8 +11,8 @@ const own = process.env.NEXT_PUBLIC_SKYJAR_DEPLOYMENT;
  */
 export const DEPLOYMENT: Deployment = own ? (JSON.parse(own) as Deployment) : TESTNET;
 
-/** Empty: the API answers on this site's own address (see next.config.mjs). */
-const API_URL = process.env.NEXT_PUBLIC_SKYJAR_API_URL ?? "";
+/** Set in next.config.mjs. Empty means this site's own address. */
+export const API_URL = process.env.NEXT_PUBLIC_SKYJAR_API_URL ?? "";
 
 export function connect(signer?: Signer, token?: string): Skyjar {
   return new Skyjar({ apiUrl: API_URL, deployment: DEPLOYMENT, signer, token });
