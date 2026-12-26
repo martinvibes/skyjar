@@ -4,8 +4,9 @@
  *   npm run deploy:contract -- [output file, default .data/deployment.json]
  *
  * Needs no keys: it makes the ones that are missing and saves them in
- * `.env.local`, which git ignores. Nothing here can change a contract after it
- * is created, because the contract has no admin.
+ * `.env.local`, which git ignores, or in the file named by SKYJAR_KEYS_FILE.
+ * Nothing here can change a contract after it is created, because the contract
+ * has no admin.
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -14,7 +15,7 @@ import { arg, sha256, simulate, submit, TESTNET, toHex, type Deployment } from "
 
 const ROOT = resolve(import.meta.dirname, "..");
 const WASM = resolve(ROOT, "contracts/target/wasm32v1-none/release/skyjar.wasm");
-const ENV_FILE = resolve(ROOT, ".env.local");
+const KEYS_FILE = resolve(ROOT, process.env.SKYJAR_KEYS_FILE ?? ".env.local");
 const SEVEN_DAYS = 7 * 24 * 60 * 60;
 
 const { networkPassphrase, rpcUrl } = TESTNET;
@@ -92,15 +93,15 @@ async function fund(account: Keypair): Promise<void> {
 }
 
 function key(name: string): Keypair {
-  const existing = process.env[name] ?? readEnvFile(name);
+  const existing = process.env[name] ?? savedKey(name);
   if (existing) return Keypair.fromSecret(existing);
   const made = Keypair.random();
-  appendFileSync(ENV_FILE, `${name}=${made.secret()}\n`, { mode: 0o600 });
-  console.log(`new key     ${name}, saved in .env.local`);
+  appendFileSync(KEYS_FILE, `${name}=${made.secret()}\n`, { mode: 0o600 });
+  console.log(`new key     ${name}, saved in ${KEYS_FILE}`);
   return made;
 }
 
-function readEnvFile(name: string): string | undefined {
-  if (!existsSync(ENV_FILE)) return undefined;
-  return new RegExp(`^${name}=(.+)$`, "m").exec(readFileSync(ENV_FILE, "utf8"))?.[1];
+function savedKey(name: string): string | undefined {
+  if (!existsSync(KEYS_FILE)) return undefined;
+  return new RegExp(`^${name}=(.+)$`, "m").exec(readFileSync(KEYS_FILE, "utf8"))?.[1];
 }

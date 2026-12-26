@@ -14,5 +14,8 @@ test_snapshots/
 .env.*
 !.env.example
 
+# Which hosted project this folder belongs to
+.vercy/
+
 *.log
 .DS_Store

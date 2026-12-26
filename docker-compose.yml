@@ -1,0 +1,94 @@
+# All of Skyjar on one machine, against Stellar testnet. Needs only Docker:
+#
+#   docker compose up --build        then open http://localhost:3000
+#
+# The first run makes its own test keys and its own copy of the contract. They
+# stay in the `api` volume until `docker compose down --volumes`.
+
+x-lightning: &lightning
+  build: services/lightning
+  image: skyjar-lightning
+  restart: unless-stopped
+  depends_on:
+    bitcoind: { condition: service_healthy }
+
+x-lightning-settings: &lightning-settings
+  SKYJAR_LN_NETWORK: regtest
+  SKYJAR_LN_TOKEN: this-machine-only
+  SKYJAR_BITCOIND_HOST: bitcoind
+
+x-api: &api
+  build: { context: ., dockerfile: services/api/Dockerfile }
+  image: skyjar-api
+  volumes: ["api:/data"]
+
+services:
+  bitcoind:
+    build: services/bitcoind
+    image: skyjar-bitcoind
+    restart: unless-stopped
+    environment:
+      SKYJAR_BLOCK_SECONDS: 30
+    volumes: ["bitcoind:/data"]
+    healthcheck:
+      test: bitcoin-cli -regtest -datadir=/data -rpcuser=skyjar -rpcpassword=skyjar -rpcwallet=miner getbalance
+      interval: 5s
+      retries: 24
+
+  provider:
+    <<: *lightning
+    environment:
+      <<: *lightning-settings
+      SKYJAR_LN_ALIAS: skyjar-provider
+    volumes: ["provider:/data"]
+
+  wallet:
+    <<: *lightning
+    environment:
+      <<: *lightning-settings
+      SKYJAR_LN_ALIAS: skyjar-wallet
+    volumes: ["wallet:/data"]
+
+  # Runs once: test keys, test USDC and a contract of your own on testnet.
+  setup:
+    <<: *api
+    command: sh -c "test -f /data/deployment.json || npm run deploy:contract -- /data/deployment.json"
+    environment:
+      SKYJAR_KEYS_FILE: /data/keys.env
+
+  api:
+    <<: *api
+    restart: unless-stopped
+    command: node --disable-warning=ExperimentalWarning --env-file=/data/keys.env --import tsx services/api/src/index.ts
+    environment:
+      SKYJAR_DEPLOYMENT: /data/deployment.json
+      SKYJAR_BLOCK_SECONDS: 30
+      SKYJAR_LN_URL: http://provider:8787
+      SKYJAR_LN_TOKEN: this-machine-only
+      SKYJAR_WALLET_URL: http://wallet:8787
+      SKYJAR_WALLET_PEER: provider:9735
+      SKYJAR_BITCOIND_URL: http://skyjar:skyjar@bitcoind:18443
+    ports: ["8788:8788"]
+    depends_on:
+      setup: { condition: service_completed_successfully }
+      provider: { condition: service_started }
+      wallet: { condition: service_started }
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        SKYJAR_API_URL: http://api:8788
+        NEXT_PUBLIC_SITE_URL: http://localhost:3000
+    image: skyjar-web
+    restart: unless-stopped
+    ports: ["3000:3000"]
+    depends_on:
+      api: { condition: service_started }
+
+volumes:
+  bitcoind:
+  provider:
+  wallet:
+  api:
