@@ -74,6 +74,11 @@ export class ContractReader {
     return found && { nodeId: hex(found.node_pubkey), deposit: big(found.deposit), leaveAfter: Number(found.leave_after) };
   }
 
+  /** Which provider runs a Lightning node. An invoice names its node, so this says who answers for it. */
+  providerOf(nodeId: string): Promise<string | null> {
+    return this.view<string | null>("provider_of", arg.hash(nodeId));
+  }
+
   payment(paymentHash: string): Promise<PaymentRecord | null> {
     return this.escrow("get_payment", arg.hash(paymentHash), (raw) => ({
       payer: text(raw.payer),

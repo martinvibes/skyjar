@@ -10,8 +10,8 @@ export class TestWallet {
   ) {}
 
   /** An invoice to try paying. */
-  async invoice(sats: number, note: string): Promise<string> {
-    return (await this.node.invoice({ msat: sats * 1_000, expirySeconds: 3_600, description: note })).invoice;
+  bill(sats: number, note: string) {
+    return this.node.invoice({ msat: sats * 1_000, expirySeconds: 3_600, description: note });
   }
 
   /** Pay an invoice, but only one that Skyjar made. */

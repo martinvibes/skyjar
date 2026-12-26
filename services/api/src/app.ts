@@ -13,7 +13,7 @@ import type { Services } from "./services";
 export function createApp(services: Services) {
   const app = new Hono();
   // Any website may use this API. There are no cookies, so there is nothing to steal.
-  app.use(cors());
+  app.use(cors({ exposeHeaders: ["www-authenticate"] }));
 
   app.get("/health", (c) => c.json({ ok: true, provider: services.provider.state !== null }));
   app.route("/v1", statusRoutes(services));

@@ -2,7 +2,7 @@ import { fromStroops, type CashOut, type Status } from "@skyjar/sdk";
 import { Hono } from "hono";
 import type { Services } from "../services";
 
-/** Where Paycrest pays out. Nothing is connected yet, and the app says so. */
+/** Where Paycrest pays out, checked against its live API in December 2026. Nothing is connected yet, and the app says so. */
 const CASH_OUT: CashOut = {
   status: "in the works",
   partner: "Paycrest",
@@ -10,10 +10,10 @@ const CASH_OUT: CashOut = {
     { currency: "NGN", country: "Nigeria", methods: ["Bank transfer"] },
     { currency: "KES", country: "Kenya", methods: ["Bank transfer", "Mobile money"] },
     { currency: "GHS", country: "Ghana", methods: ["Bank transfer", "Mobile money"] },
+    { currency: "TZS", country: "Tanzania", methods: ["Bank transfer", "Mobile money"] },
     { currency: "UGX", country: "Uganda", methods: ["Mobile money"] },
-    { currency: "TZS", country: "Tanzania", methods: ["Mobile money"] },
-    { currency: "XOF", country: "Benin, Côte d'Ivoire, Senegal, Togo", methods: ["Mobile money"] },
-    { currency: "INR", country: "India", methods: ["Bank transfer"] },
+    { currency: "RWF", country: "Rwanda", methods: ["Mobile money"] },
+    { currency: "ZMW", country: "Zambia", methods: ["Mobile money"] },
   ],
 };
 

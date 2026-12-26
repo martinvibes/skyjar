@@ -1,58 +1,38 @@
 /**
- * Payroll, the thin way: one Stellar USDC account pays a list of people who
- * only have Lightning addresses (or BOLT11 invoices). No batch contract, no
- * custody — just the SDK in a loop.
+ * Payday. One wallet with USDC pays a list of people, each where they like to
+ * be paid: a Lightning address, a Skyjar name or a Stellar address.
  *
- *   npx tsx examples/payroll.ts alice@wallet.example:5 bob@wallet.example:2.5 lnbc50n...
+ *   npx tsx examples/payroll.ts shop=2.50 ada@wallet.example=40
  *
- * Entries are `<lightning-address>:<usdc>` or a bare invoice (amount in the
- * invoice). With SKYJAR_SECRET set it pays from that Stellar account;
- * otherwise it generates a throwaway testnet account and sandbox-funds it.
+ * It pays from SKYJAR_SECRET, or from a new test wallet. SKYJAR_API_URL says
+ * which server to use, and the one on this machine is the default.
  */
 import { Keypair } from "@stellar/stellar-sdk";
-import { Skyjar } from "../packages/sdk/src/index";
+import { keypairSigner, Skyjar, TESTNET } from "@skyjar/sdk";
 
-const skyjar = new Skyjar({ apiUrl: process.env.SKYJAR_API_URL ?? "http://localhost:8788" });
-
-async function main() {
-  const entries = process.argv.slice(2);
-  if (entries.length === 0) {
-    console.error("usage: tsx examples/payroll.ts <lightning-address>:<usdc> | <bolt11> ...");
-    process.exit(1);
-  }
-
-  let signer: Keypair;
-  if (process.env.SKYJAR_SECRET) {
-    signer = Keypair.fromSecret(process.env.SKYJAR_SECRET);
-  } else {
-    signer = Keypair.random();
-    console.log(`no SKYJAR_SECRET — using throwaway ${signer.publicKey()} (testnet sandbox)`);
-    await skyjar.sandboxFund({ signer, usdc: "500" });
-  }
-
-  let paid = 0;
-  let failed = 0;
-  for (const entry of entries) {
-    const [target, amountUsdc] = entry.includes(":") && !entry.startsWith("ln") ? entry.split(":") : [entry, undefined];
-    try {
-      const p = await skyjar.pay(target, { signer, amountUsdc });
-      if (p.state === "paid") {
-        paid++;
-        console.log(`✓ ${target}  ${p.amount} USDC + ${p.bond} bond  (${p.claimTxHash?.slice(0, 10) ?? p.txHash?.slice(0, 10)}…)`);
-      } else {
-        failed++;
-        console.log(`✗ ${target}  ${p.state} — ${p.error ?? "not delivered"}`);
-      }
-    } catch (err) {
-      failed++;
-      console.log(`✗ ${target}  ${(err as Error).message}`);
-    }
-  }
-  console.log(`\n${paid} paid, ${failed} failed`);
-  if (failed > 0) process.exit(1);
+const { SKYJAR_SECRET: secret, SKYJAR_API_URL: apiUrl = "http://127.0.0.1:8788" } = process.env;
+const people = process.argv.slice(2).map((entry) => entry.split("=") as [to: string, usdc: string]);
+if (!people.length || people.some(({ length }) => length !== 2)) {
+  console.error("Say who gets how much: npx tsx examples/payroll.ts shop=2.50 ada@wallet.example=40");
+  process.exit(1);
 }
 
-main().catch((err) => {
-  console.error(err.message ?? err);
-  process.exit(1);
-});
+const signer = keypairSigner(secret ? Keypair.fromSecret(secret) : Keypair.random(), TESTNET.networkPassphrase);
+const skyjar = new Skyjar({ apiUrl, signer });
+await skyjar.openWallet();
+if (!secret) await skyjar.sandbox.usdc();
+
+let unpaid = 0;
+for (const [to, usdc] of people) {
+  // One after another: someone who cannot be paid does not hold up the rest.
+  try {
+    const most = String(Number(usdc) * 1.02);
+    const { state, amount, problem, endTx, lockTx } = await skyjar.pay({ to, usdc, note: "Payday" }, { most });
+    if (state !== "settled") throw new Error(problem ?? "it came back");
+    console.log(`✓ ${to} got ${usdc} USDC for ${amount} (${endTx ?? lockTx})`);
+  } catch (error) {
+    unpaid++;
+    console.log(`✗ ${to}: ${error instanceof Error ? error.message : error}`);
+  }
+}
+process.exit(unpaid ? 1 : 0);

@@ -10,6 +10,7 @@ import { Links } from "./people/links";
 import { Names } from "./people/names";
 import { Sessions } from "./people/session";
 import { Liquidity } from "./sandbox/liquidity";
+import { PaidPrice } from "./sandbox/paid-price";
 import { TestWallet } from "./sandbox/test-wallet";
 import { Seal } from "./seal";
 import { Chain } from "./stellar/chain";
@@ -36,6 +37,7 @@ export function createServices(config: Config) {
 
   const testNode = config.testWallet ? new LightningNode(config.testWallet) : null;
   const testWallet = testNode && new TestWallet(testNode, store);
+  const paidPrice = testWallet && new PaidPrice(testWallet, new Seal(secret, "paid price"));
   const liquidity =
     testNode && new Liquidity(node, testNode, { peer: config.testWallet!.peer, bitcoindUrl: config.bitcoindUrl });
 
@@ -55,7 +57,24 @@ export function createServices(config: Config) {
     });
   }
 
-  return { config, store, chain, wallets, rates, provider, names, links, sessions, tickets, testWallet, recipients, payments, incomings, run };
+  return {
+    config,
+    store,
+    chain,
+    wallets,
+    rates,
+    provider,
+    names,
+    links,
+    sessions,
+    tickets,
+    testWallet,
+    paidPrice,
+    recipients,
+    payments,
+    incomings,
+    run,
+  };
 }
 
 /** Do something again and again, but never twice at the same time. */

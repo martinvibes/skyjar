@@ -107,8 +107,13 @@ export class Skyjar {
   }
 
   /** Work out what a payment costs. Nothing moves until it is confirmed. */
-  prepare(request: Omit<PaymentRequest, "payer">): Promise<NewPayment> {
-    return this.post("/v1/payments", { ...request, payer: this.address });
+  async prepare(request: Omit<PaymentRequest, "payer">): Promise<NewPayment> {
+    const prepared = await this.post<NewPayment>("/v1/payments", { ...request, payer: this.address });
+    const { invoice } = prepared.payment;
+    if (/^ln(bc|tb)/i.test(request.to) && invoice && invoice !== request.to.toLowerCase()) {
+      throw new Error("Refused to pay: this is not the invoice you gave.");
+    }
+    return prepared;
   }
 
   /** Sign a prepared payment, exactly as it was shown, and send it on its way. */
@@ -121,11 +126,8 @@ export class Skyjar {
   /** Prepare, confirm and wait. `most` is the most USDC this may cost, fee included. */
   async pay(request: Omit<PaymentRequest, "payer">, { most }: { most: string }): Promise<Payment> {
     const prepared = await this.prepare(request);
-    const { amount, invoice } = prepared.payment;
+    const { amount } = prepared.payment;
     if (toStroops(amount) > toStroops(most)) throw new Error(`Refused to pay: this costs ${amount} USDC, more than ${most}.`);
-    if (/^ln(bc|tb)/i.test(request.to) && invoice && invoice !== request.to.toLowerCase()) {
-      throw new Error("Refused to pay: this is not the invoice you gave.");
-    }
     return this.follow(await this.confirm(prepared));
   }
 
@@ -169,13 +171,18 @@ export class Skyjar {
   // --- Both ----------------------------------------------------------------------
 
   /**
-   * Wait until nothing more will happen, calling `onChange` on the way. The
-   * payment goes on without us, so a lost connection is no reason to stop.
+   * Wait until nothing more will happen, or until `until` says so, calling
+   * `onChange` on the way. The payment goes on without us, so a lost
+   * connection is no reason to stop.
    */
-  async follow<T extends Payment | Incoming>(record: T, onChange?: (latest: T) => void): Promise<T> {
+  async follow<T extends Payment | Incoming>(
+    record: T,
+    onChange?: (latest: T) => void,
+    until: (latest: T) => boolean = isFinal,
+  ): Promise<T> {
     let latest = record;
     let heard = Date.now();
-    while (!isFinal(latest)) {
+    while (!until(latest)) {
       await new Promise((resolve) => setTimeout(resolve, POLL_MS));
       const next = await this.latest(latest).catch((error: unknown) => {
         if (!mayPass(error) || Date.now() - heard > PATIENCE_MS) throw error;
@@ -204,10 +211,15 @@ export class Skyjar {
     /** An invoice from the test wallet, to try paying. */
     invoice: (sats: number, note?: string) =>
       this.post<{ invoice: string }>("/v1/sandbox/invoices", { sats, note }).then(({ invoice }) => invoice),
-    /** Have the test wallet pay a Skyjar invoice. */
-    pay: (invoice: string) => this.post<TestPayment>("/v1/sandbox/payments", { invoice }),
-    /** How that is going, with the receipt the payer got. */
-    payment: (hash: string) => this.get<TestPayment>(`/v1/sandbox/payments/${hash}`),
+    /** Have the test wallet pay a Skyjar invoice, and wait for the receipt that any payer gets. */
+    pay: async ({ invoice, hash }: Pick<Incoming, "invoice" | "hash">) => {
+      let sent = await this.post<TestPayment>("/v1/sandbox/payments", { invoice });
+      while (sent.status === "pending") {
+        await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+        sent = await this.get<TestPayment>(`/v1/sandbox/payments/${hash}`);
+      }
+      return sent;
+    },
   };
 
   private key(): Signer {

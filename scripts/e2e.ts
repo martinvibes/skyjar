@@ -9,6 +9,7 @@
 import assert from "node:assert/strict";
 import { Keypair, xdr } from "@stellar/stellar-sdk";
 import {
+  AgentWallet,
   calls,
   Courier,
   fromHex,
@@ -23,7 +24,6 @@ import {
   toHex,
   toStroops,
   type Incoming,
-  type TestPayment,
 } from "@skyjar/sdk";
 
 const [first, ...rest] = process.argv.slice(2);
@@ -106,7 +106,7 @@ const stories: Record<string, () => Promise<void>> = {
     assert.equal(paid.preimage, null, "but gives out no receipt that could be used against the provider");
     assert.equal((await ben.activity()).length, 1, "and Ben sees it once");
     await assert.rejects(ada.prepare({ to: asked.invoice }), /used or has expired/);
-    assert.equal((await outcomeOfTestPayment(ben, asked)).status, "failed", "Lightning money for it goes back");
+    assert.equal((await ben.sandbox.pay(asked)).status, "failed", "Lightning money for it goes back");
   },
 
   async "tops up a phone, and gives the money back if that fails"() {
@@ -131,7 +131,8 @@ const stories: Record<string, () => Promise<void>> = {
     const ben = await newPerson();
     const before = await ben.balance();
     const asked = await ben.receive({ usdc: "4", note: "Cheat me", drill: true });
-    const receipt = await receiptFromTestWallet(ben, asked);
+    const { preimage: receipt } = await ben.sandbox.pay(asked);
+    assert.ok(receipt, "whoever paid has the receipt");
     assert.equal(await ben.balance(), before, "Ben got nothing");
     assert.equal((await ben.incoming(asked.hash)).preimage, null, "and the provider says nothing");
 
@@ -146,6 +147,21 @@ const stories: Record<string, () => Promise<void>> = {
       /already has everything/,
       "and only once",
     );
+  },
+
+  async "lets a program buy from a paid web service, but not past its allowance"() {
+    const skyjar = await newPerson();
+    const agent = new AgentWallet(skyjar, { each: "0.05", daily: "0.05" });
+    const service = `${apiUrl}/v1/sandbox/price`;
+    assert.equal((await fetch(service)).status, 402);
+    const answer = (await (await agent.fetch(service)).json()) as { msatPerUsdc: number };
+    assert.ok(answer.msatPerUsdc > 0, "paid with USDC, and answered");
+    const left = agent.left;
+    assert.equal((await agent.fetch(service)).status, 200);
+    assert.equal(agent.left, left, "the same receipt works again");
+
+    const pricey = await skyjar.sandbox.invoice(5_000);
+    await assert.rejects(agent.pay({ to: pricey }), /more than the 0.05 allowed at once/);
   },
 
   async "refuses signatures for anything but the payment that was shown"() {
@@ -192,24 +208,9 @@ async function newPerson(): Promise<Skyjar> {
 }
 
 async function paidByTestWallet(receiver: Skyjar, asked: Incoming): Promise<Incoming> {
-  await receiver.sandbox.pay(asked.invoice);
-  return receiver.follow(asked);
-}
-
-/** Pay with the test wallet, and get the receipt from the payer's side. */
-async function receiptFromTestWallet(receiver: Skyjar, asked: Incoming): Promise<string> {
-  const sent = await outcomeOfTestPayment(receiver, asked);
+  const sent = await receiver.sandbox.pay(asked);
   assert.equal(sent.status, "succeeded", sent.reason ?? "");
-  return sent.preimage!;
-}
-
-async function outcomeOfTestPayment(receiver: Skyjar, asked: Incoming): Promise<TestPayment> {
-  let sent = await receiver.sandbox.pay(asked.invoice);
-  while (sent.status === "pending") {
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    sent = await receiver.sandbox.payment(asked.hash);
-  }
-  return sent;
+  return receiver.follow(asked);
 }
 
 async function getJson(url: string): Promise<any> {
