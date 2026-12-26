@@ -48,9 +48,11 @@ export function peopleRoutes({ chain, sessions, names, links, wallets, store }: 
     })
     .get("/me/activity", (c) => {
       const me = signedIn(c);
+      // A payment that answers someone's invoice is in their list already, as that invoice.
+      const mine = "(payer = ? AND state != 'signing') OR (receiver = ? AND state = 'settled' AND hash IS NULL)";
       const activity: (Payment | Incoming)[] = [
         ...store.payments
-          .find(`(payer = ? AND state != 'signing') OR (receiver = ? AND state = 'settled') ${RECENT}`, me, me)
+          .find(`${mine} ${RECENT}`, me, me)
           .map((row) => showPayment(row, chain.address)),
         ...store.incoming.find(`receiver = ? AND state NOT IN ('waiting', 'expired') ${RECENT}`, me).map(showIncoming),
       ];

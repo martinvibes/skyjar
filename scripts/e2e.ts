@@ -23,6 +23,7 @@ import {
   toHex,
   toStroops,
   type Incoming,
+  type TestPayment,
 } from "@skyjar/sdk";
 
 const [first, ...rest] = process.argv.slice(2);
@@ -90,6 +91,22 @@ const stories: Record<string, () => Promise<void>> = {
     assert.equal(payment.state, "settled", payment.problem ?? "");
     assert.equal((await ben.balance()) - before, toStroops("12.5"));
     assert.equal((await ben.activity()).length, 1, "and Ben sees it");
+  },
+
+  async "pays a friend's invoice straight in USDC, and nobody can pay it twice"() {
+    const [ada, ben] = [await newPerson(), await newPerson()];
+    const before = await ben.balance();
+    const asked = await ben.receive({ usdc: "3", note: "Lunch" });
+    const payment = await ada.pay({ to: asked.invoice }, { most: "3" });
+    assert.equal(payment.state, "settled", payment.problem ?? "");
+    assert.equal((await ben.balance()) - before, toStroops("3"));
+
+    const paid = await ben.incoming(asked.hash);
+    assert.equal(paid.state, "settled", "Ben's invoice says so too");
+    assert.equal(paid.preimage, null, "but gives out no receipt that could be used against the provider");
+    assert.equal((await ben.activity()).length, 1, "and Ben sees it once");
+    await assert.rejects(ada.prepare({ to: asked.invoice }), /used or has expired/);
+    assert.equal((await outcomeOfTestPayment(ben, asked)).status, "failed", "Lightning money for it goes back");
   },
 
   async "tops up a phone, and gives the money back if that fails"() {
@@ -181,13 +198,18 @@ async function paidByTestWallet(receiver: Skyjar, asked: Incoming): Promise<Inco
 
 /** Pay with the test wallet, and get the receipt from the payer's side. */
 async function receiptFromTestWallet(receiver: Skyjar, asked: Incoming): Promise<string> {
+  const sent = await outcomeOfTestPayment(receiver, asked);
+  assert.equal(sent.status, "succeeded", sent.reason ?? "");
+  return sent.preimage!;
+}
+
+async function outcomeOfTestPayment(receiver: Skyjar, asked: Incoming): Promise<TestPayment> {
   let sent = await receiver.sandbox.pay(asked.invoice);
   while (sent.status === "pending") {
     await new Promise((resolve) => setTimeout(resolve, 500));
     sent = await receiver.sandbox.payment(asked.hash);
   }
-  assert.equal(sent.status, "succeeded", sent.reason ?? "");
-  return sent.preimage!;
+  return sent;
 }
 
 async function getJson(url: string): Promise<any> {

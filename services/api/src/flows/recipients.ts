@@ -22,7 +22,15 @@ export type Payable =
       msat: number | null;
       invoice(msat: number, note?: string): Promise<string>;
     }
-  | { kind: "usdc"; label: string; receiver: string; usdc: bigint | null; linkId: string | null }
+  | {
+      kind: "usdc";
+      label: string;
+      receiver: string;
+      usdc: bigint | null;
+      linkId: string | null;
+      /** The Skyjar invoice this pays, by its hash. */
+      invoiceHash: string | null;
+    }
   | { kind: "airtime"; label: string; phone: Phone };
 
 /** What was typed into the "to" box, before looking anything up. */
@@ -119,8 +127,9 @@ export class Recipients {
     // One of ours: whoever it is for has a Skyjar wallet, so the USDC can go straight there.
     const ours = this.store.incoming.get(facts.paymentHash);
     if (ours?.state !== "waiting") throw badRequest("That invoice has been used or has expired.");
-    const { label, receiver } = this.person(ours.receiver);
-    return { kind: "usdc", label, receiver, usdc: BigInt(ours.amount), linkId: ours.link_id };
+    const person = this.person(ours.receiver);
+    const label = ours.note ? `${ours.note} (${person.label})` : person.label;
+    return { ...person, label, usdc: BigInt(ours.amount), invoiceHash: ours.hash };
   }
 
   private async offer(url: string, label: string): Promise<Payable> {
@@ -157,19 +166,14 @@ export class Recipients {
 
   private link(id: string): Payable {
     const link = this.links.open(id);
-    const { receiver } = this.person(link.owner);
-    return {
-      kind: "usdc",
-      label: `${link.title} (${this.names.of(link.owner) ?? link.owner})`,
-      receiver,
-      usdc: link.usdc === null ? null : BigInt(link.usdc),
-      linkId: id,
-    };
+    const person = this.person(link.owner);
+    const usdc = link.usdc === null ? null : BigInt(link.usdc);
+    return { ...person, label: `${link.title} (${person.label})`, usdc, linkId: id };
   }
 
   private person(address: string) {
     const label = this.names.of(address) ?? address;
-    return { kind: "usdc" as const, label, receiver: address, usdc: null, linkId: null };
+    return { kind: "usdc" as const, label, receiver: address, usdc: null, linkId: null, invoiceHash: null };
   }
 }
 

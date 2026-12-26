@@ -258,7 +258,7 @@ export interface TestPayment {
 const FINAL = new Set(["settled", "refunded", "failed", "returned", "expired", "made_good"]);
 
 /** True once nothing more will happen. */
-export function isFinal({ state }: Payment | Incoming): boolean {
+export function isFinal({ state }: Pick<Payment | Incoming, "state">): boolean {
   return FINAL.has(state);
 }
 

@@ -63,7 +63,7 @@ export interface Payment {
   deadline: number;
   invoice: string | null;
   msat: number | null;
-  /** The Lightning payment hash, which is also its name in the contract. */
+  /** The hash of the invoice it pays. A Lightning payment goes by this name in the contract. */
   hash: string | null;
   /** The receipt. Only whoever got paid could have given it out. */
   preimage: string | null;
@@ -145,7 +145,7 @@ export interface Incoming {
   /** What the provider signed, which `claimUnpaid` holds it to. */
   terms: string;
   expiresAt: number;
-  /** The receipt, once the receiver has been paid. */
+  /** The receipt, once the receiver has been paid over Lightning. */
   preimage: string | null;
   lockTx: string | null;
   endTx: string | null;

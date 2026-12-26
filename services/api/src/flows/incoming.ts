@@ -4,6 +4,7 @@ import {
   divideUp,
   fromHex,
   fromStroops,
+  isFinal,
   msatFor,
   newSecret,
   promiseTerms,
@@ -169,11 +170,22 @@ export class Incomings {
     return divideUp((await this.rates.msatPerUsdc()) * BigInt(10_000 + this.config.feeBps), 10_000n);
   }
 
-  /** Notice Lightning money that has arrived, and start on it. */
+  /**
+   * Someone on Skyjar sent the USDC straight to the receiver, so there is no
+   * delivery in the contract. The secret is thrown away for good: whoever has
+   * it could make the provider pay the receiver a second time.
+   */
+  paidDirectly(hash: string, end_tx: string): void {
+    const { state } = this.get(hash);
+    if (state !== "waiting" && state !== "expired") return;
+    this.store.incoming.update(hash, { state: "settled", preimage: null, end_tx, check_at: null, updated_at: Date.now() });
+  }
+
+  /** Notice Lightning money that has arrived, and start on it. Nobody pays a finished invoice twice. */
   async watchNode(): Promise<void> {
     for (const { payment_hash } of (await this.node.held()).payments) {
       const row = this.store.incoming.get(payment_hash);
-      if (!row || row.state === "expired") await this.node.giveBack(payment_hash);
+      if (!row || isFinal(row)) await this.node.giveBack(payment_hash);
       if (row?.state !== "waiting") continue;
       const now = Date.now();
       this.store.incoming.update(row.hash, { state: "held", tries: 0, check_at: now, updated_at: now });

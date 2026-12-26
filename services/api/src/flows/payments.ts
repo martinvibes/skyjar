@@ -22,6 +22,7 @@ import type { Chain } from "../stellar/chain";
 import type { PaymentRow, Store } from "../store";
 import { LEAST_NGN, MOST_NGN, topUp } from "./airtime";
 import { Flow } from "./flow";
+import type { Incomings } from "./incoming";
 import { readUsdc, type Payable, type Recipients } from "./recipients";
 
 /** A drill has to end while someone is watching. The contract wants at least a minute. */
@@ -51,6 +52,7 @@ export class Payments {
     private readonly provider: Provider,
     private readonly recipients: Recipients,
     private readonly rates: Rates,
+    private readonly incomings: Pick<Incomings, "paidDirectly">,
   ) {
     this.flow = new Flow(store.payments, {
       signing: (row) => this.forget(row),
@@ -132,7 +134,8 @@ export class Payments {
       const amount = to.usdc ?? (await this.wantedUsdc(request));
       if (to.receiver === request.payer) throw badRequest("That is your own wallet.");
       this.checkSize(amount);
-      return { amount: `${amount}`, fee: "0", bond: "0", receiver: to.receiver, link_id: to.linkId };
+      const { receiver, linkId: link_id, invoiceHash: hash } = to;
+      return { amount: `${amount}`, fee: "0", bond: "0", receiver, link_id, hash };
     }
     if (to.kind === "airtime") {
       const { ngn } = request;
@@ -203,19 +206,22 @@ export class Payments {
   }
 
   private async lock(row: PaymentRow): Promise<Partial<PaymentRow>> {
+    let hash = row.lock_tx;
     try {
-      if (row.lock_tx) await this.chain.outcome(row.lock_tx, row.updated_at);
+      if (hash) await this.chain.outcome(hash, row.updated_at);
       else {
-        await this.chain.send(payerCall(this.chain, row), {
+        ({ hash } = await this.chain.send(payerCall(this.chain, row), {
           signed: row.entry!,
           onSend: (lock_tx) => this.store.payments.update(row.id, { lock_tx, updated_at: Date.now() }),
-        });
+        }));
       }
     } catch (error) {
       if (error instanceof StellarError || error instanceof SkyjarError) return { state: "failed", problem: error.message };
       throw error;
     }
-    return { state: row.kind === "usdc" ? "settled" : "locked" };
+    if (row.kind !== "usdc") return { state: "locked" };
+    if (row.hash) this.incomings.paidDirectly(row.hash, hash);
+    return { state: "settled" };
   }
 
   private async carryOut(row: PaymentRow): Promise<Partial<PaymentRow>> {

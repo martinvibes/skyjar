@@ -40,8 +40,8 @@ export function createServices(config: Config) {
     testNode && new Liquidity(node, testNode, { peer: config.testWallet!.peer, bitcoindUrl: config.bitcoindUrl });
 
   const recipients = new Recipients(config.domain, store, chain, provider, names, links, testNode);
-  const payments = new Payments(config, store, chain, node, provider, recipients, rates);
   const incomings = new Incomings(config, store, chain, node, provider, wallets, rates);
+  const payments = new Payments(config, store, chain, node, provider, recipients, rates, incomings);
 
   async function run(): Promise<void> {
     if (liquidity) every(20_000, "liquidity", () => liquidity.tend());

@@ -54,8 +54,8 @@ const node = {
 };
 const config = { feeBps: 50, bond: 5_000_000n, maxPayment: 10n ** 10n, deadlineSeconds: 3_600, blockSeconds: 600 };
 const nothing = {} as never;
-const payments = () => new Payments(config, store, chain as never, node as never, nothing, nothing, nothing);
 const incomings = () => new Incomings(config, store, chain as never, node as never, nothing, nothing, nothing);
+const payments = () => new Payments(config, store, chain as never, node as never, nothing, nothing, nothing, incomings());
 
 beforeEach((t) => {
   store = new Store(":memory:");
@@ -139,6 +139,24 @@ test("a payment nobody signs is forgotten", async () => {
   store.payments.insert(payment({ state: "signing" }));
   await payments().flow.move("p1");
   assert.equal(store.payments.get("p1"), undefined);
+});
+
+test("USDC sent straight to someone on Skyjar pays their invoice, and its secret is gone for good", async () => {
+  store.incoming.insert(incoming());
+  await pay({ kind: "usdc", state: "submitted", entry: "signed", receiver: BEN, invoice: null, hash: HASH });
+  const row = store.incoming.get(HASH)!;
+  assert.deepEqual([row.state, row.end_tx], ["settled", "tx-transfer"]);
+  assert.equal(row.preimage, null, "with it, the contract would make the provider pay a second time");
+
+  await incomings().watchNode();
+  assert.deepEqual(events, ["transfer", "give the Lightning money back"], "nobody can pay it again");
+});
+
+test("USDC sent straight to someone does not touch an invoice that Lightning is already paying", async () => {
+  store.incoming.insert(incoming({ state: "held" }));
+  await pay({ kind: "usdc", state: "submitted", entry: "signed", receiver: BEN, invoice: null, hash: HASH });
+  assert.equal(store.incoming.get(HASH)!.state, "held");
+  assert.ok(store.incoming.get(HASH)!.preimage);
 });
 
 test("money coming in is delivered before the secret is shown", async () => {
