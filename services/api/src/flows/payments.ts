@@ -67,6 +67,7 @@ export class Payments {
 
   /** Work out a payment and what the payer has to sign for it. */
   async create(request: PaymentRequest): Promise<{ row: PaymentRow; sign: AuthRequest }> {
+    if (request.payer === this.chain.address) throw badRequest("You cannot pay from this wallet. It is the provider's.");
     this.provider.ready();
     const to = await this.recipients.find(request.to);
     const terms = await this.termsFor(to, request);

@@ -11,6 +11,7 @@ const config = loadConfig({
   SKYJAR_PROVIDER_SECRET: Keypair.random().secret(),
   SKYJAR_SITE_URL: "https://skyjar.example",
   SKYJAR_DB: ":memory:",
+  SKYJAR_BTC_USD: "100000",
 });
 const app = createApp(createServices(config));
 
@@ -69,6 +70,7 @@ test("a refusal says what is wrong", async () => {
     [await call("POST", "/v1/invoices", { receiver: "nobody" }), 400, /receiver: not a Stellar address/],
     [await call("POST", "/v1/invoices", { receiver: config.deployment.issuer, usdc: "1" }), 503, /starting up/],
     [await call("POST", "/v1/invoices", { receiver: "x".repeat(70_000) }), 413, /too much/],
+    [await call("POST", "/v1/payments", { payer: config.deployment.contract, to: "ada" }), 400, /payer: not a Stellar account/],
   ] as const;
   for (const [{ status, json }, expected, message] of cases) {
     assert.equal(status, expected, json.error?.message);

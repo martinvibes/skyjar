@@ -183,6 +183,11 @@ test("airtime that cannot be sent is refunded through the contract", async () =>
   assert.deepEqual(sent, ["cancel_order"]);
 });
 
+test("the provider's own money is not for others to send", async () => {
+  await assert.rejects(payments().create({ payer: chain.address, to: ADA, usdc: "1" }), /cannot pay from this wallet/);
+  assert.deepEqual(sent, []);
+});
+
 test("a payment nobody signs is forgotten", async () => {
   store.payments.insert(payment({ state: "signing" }));
   await payments().flow.move("p1");

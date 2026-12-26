@@ -98,24 +98,27 @@ export class Chain {
   /**
    * Every signature a call needs. The provider signs its own part of the call
    * we made here. What came from outside is used only if it is for that same
-   * call, down to the last argument.
+   * call, down to the last argument. If a call came with a signature, it has to
+   * need that signature: otherwise it spends nobody's money but the provider's.
    */
   private async signatures(call: Call, signed?: string): Promise<xdr.SorobanAuthorizationEntry[]> {
     const { networkPassphrase } = this.deployment;
     const { result, latestLedger } = await tryCall(this.server, networkPassphrase, call);
-    const given = signed === undefined ? undefined : xdr.SorobanAuthorizationEntry.fromXdr(signed, "base64");
+    const needed = result?.auth ?? [];
+    const isOurs = (entry: xdr.SorobanAuthorizationEntry) => inspectAuthEntry(entry).address === this.address;
 
-    return Promise.all(
-      (result?.auth ?? []).map(async (needed) => {
-        const { address } = inspectAuthEntry(needed);
-        if (address === this.address) {
-          return authorizeEntry(needed, this.provider, latestLedger + SIGNATURE_LEDGERS, networkPassphrase);
-        }
-        if (given && inspectAuthEntry(given).address === address && given.rootInvocation.equals(needed.rootInvocation)) {
-          return given;
-        }
-        throw badRequest("That signature is not for this payment.");
-      }),
+    const given = signed === undefined ? [] : [xdr.SorobanAuthorizationEntry.fromXdr(signed, "base64")];
+    const theirs = needed.filter((entry) => !isOurs(entry));
+    if (theirs.length !== given.length || !theirs.every((entry, index) => isSameCall(entry, given[index]!))) {
+      throw badRequest("That signature is not for this payment.");
+    }
+    const ours = needed.filter(isOurs).map((entry) =>
+      authorizeEntry(entry, this.provider, latestLedger + SIGNATURE_LEDGERS, networkPassphrase),
     );
+    return [...given, ...(await Promise.all(ours))];
   }
+}
+
+function isSameCall(a: xdr.SorobanAuthorizationEntry, b: xdr.SorobanAuthorizationEntry): boolean {
+  return inspectAuthEntry(a).address === inspectAuthEntry(b).address && a.rootInvocation.equals(b.rootInvocation);
 }

@@ -30,7 +30,8 @@ export function moneyRoutes({ chain, recipients, payments, incomings, links, tes
       const request = await readBody(
         c,
         z.object({
-          payer: field.address,
+          // Not a contract: a smart wallet checks signatures with code of its own, and we pay for what it runs.
+          payer: field.account,
           to: z.string().min(1).max(4_000),
           usdc: field.usdc,
           sats: field.sats,
