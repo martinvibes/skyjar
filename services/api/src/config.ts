@@ -56,5 +56,7 @@ export const config = {
     mode: env.SKYJAR_CASHOUT_MODE ?? "planned",
     paycrestBaseUrl: env.PAYCREST_BASE_URL ?? "https://api.paycrest.io",
   },
+  /** Test USDC issuer secret; enables the sandbox faucet. Never commit it. */
+  issuerSecret: env.SKYJAR_ISSUER_SECRET ?? "",
   stateFile: env.SKYJAR_STATE_FILE ?? "",
 };

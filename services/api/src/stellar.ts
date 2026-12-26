@@ -49,17 +49,28 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // ---- Reads ----------------------------------------------------------------
 
-/** Simulate a read-only contract call as the provider account. */
-export async function view<T = unknown>(method: string, args: xdr.ScVal[] = []): Promise<T> {
+/** Simulate a read-only call on any contract as the provider account. */
+export async function viewOn<T = unknown>(contractId: string, method: string, args: xdr.ScVal[] = []): Promise<T> {
   const account = await server.getAccount(providerAddress());
   const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: config.networkPassphrase })
-    .addOperation(contract().call(method, ...args))
+    .addOperation(new Contract(contractId).call(method, ...args))
     .setTimeout(30)
     .build();
   const sim = await server.simulateTransaction(tx);
   if (rpc.Api.isSimulationError(sim)) throw new Error(`view ${method}: ${sim.error}`);
   const retval = sim.result?.retval;
   return (retval ? scValToNative(retval) : null) as T;
+}
+
+/** Simulate a read-only Skyjar contract call. */
+export function view<T = unknown>(method: string, args: xdr.ScVal[] = []): Promise<T> {
+  return viewOn<T>(config.contractId, method, args);
+}
+
+/** USDC balance (stroops) of any Stellar address. */
+export async function usdcBalance(address: string): Promise<bigint> {
+  const v = await viewOn<bigint>(config.tokenId, "balance", [sc.addr(address)]);
+  return BigInt(v ?? 0);
 }
 
 // ---- Provider-signed writes ------------------------------------------------
@@ -79,9 +90,14 @@ async function waitForTx(hash: string, timeoutMs = 40_000): Promise<{ txHash: st
   throw new Error(`transaction ${hash} timed out`);
 }
 
-/** Invoke a contract method signed by the provider account. */
-export async function invokeAsProvider(method: string, args: xdr.ScVal[]): Promise<{ txHash: string; value: unknown }> {
-  const kp = providerKeypair();
+/** Invoke a Skyjar contract method signed by the provider account. */
+export function invokeAsProvider(method: string, args: xdr.ScVal[]): Promise<{ txHash: string; value: unknown }> {
+  return invokeAs(providerKeypair().secret(), method, args);
+}
+
+/** Invoke a Skyjar contract method signed by any secret key. Server-side only. */
+export async function invokeAs(secret: string, method: string, args: xdr.ScVal[]): Promise<{ txHash: string; value: unknown }> {
+  const kp = Keypair.fromSecret(secret);
   const account = await server.getAccount(kp.publicKey());
   const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: config.networkPassphrase })
     .addOperation(contract().call(method, ...args))
@@ -93,6 +109,24 @@ export async function invokeAsProvider(method: string, args: xdr.ScVal[]): Promi
   prepared.sign(kp);
   const sent = await server.sendTransaction(prepared);
   if (sent.status === "ERROR") throw new Error(`send ${method} failed: ${JSON.stringify(sent.errorResult)}`);
+  return waitForTx(sent.hash);
+}
+
+/** Sandbox faucet: mint test USDC to an address, signed by the test issuer. */
+export async function mintTestUsdc(address: string, stroops: bigint): Promise<{ txHash: string }> {
+  if (!config.issuerSecret) throw new Error("SKYJAR_ISSUER_SECRET is not set (faucet disabled)");
+  const kp = Keypair.fromSecret(config.issuerSecret);
+  const account = await server.getAccount(kp.publicKey());
+  const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: config.networkPassphrase })
+    .addOperation(new Contract(config.tokenId).call("mint", sc.addr(address), sc.i128(stroops)))
+    .setTimeout(60)
+    .build();
+  const sim = await server.simulateTransaction(tx);
+  if (rpc.Api.isSimulationError(sim)) throw new Error(`faucet: ${sim.error}`);
+  const prepared = rpc.assembleTransaction(tx, sim).build();
+  prepared.sign(kp);
+  const sent = await server.sendTransaction(prepared);
+  if (sent.status === "ERROR") throw new Error(`faucet send failed: ${JSON.stringify(sent.errorResult)}`);
   return waitForTx(sent.hash);
 }
 

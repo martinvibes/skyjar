@@ -21,10 +21,12 @@ import {
   getPayment,
   getProvider,
   invokeAsProvider,
+  mintTestUsdc,
   parseInvoice,
   providerAddress,
   sc,
   submitSignedXdr,
+  usdcBalance,
 } from "./stellar";
 import { addEvent, db, newId, type PaymentRecord, type Quote, type RequestRecord } from "./store";
 import { buyAirtime } from "./topups";
@@ -495,6 +497,27 @@ app.get("/v1/verify/payment/:hash", async (c) => {
 app.get("/v1/verify/delivery/:hash", async (c) => {
   const delivery = await getDelivery(c.req.param("hash"));
   return c.json({ delivery });
+});
+
+// ---- Wallet helpers (testnet convenience) ---------------------------------------
+
+app.get("/v1/wallet/:address", async (c) => {
+  const address = c.req.param("address");
+  if (!G_ADDRESS.test(address)) throw new HttpError(400, "not a Stellar address");
+  const stroops = await usdcBalance(address);
+  return c.json({ address, usdc: stroopsToUsdc(stroops) });
+});
+
+const faucetSchema = z.object({ address: z.string().regex(G_ADDRESS), usdc: z.string().regex(/^\d+(\.\d{1,7})?$/).optional() });
+
+app.post("/v1/sandbox/faucet", async (c) => {
+  const { address, usdc } = parseBody(faucetSchema, await c.req.json());
+  if (!config.issuerSecret) throw new HttpError(503, "faucet is disabled: set SKYJAR_ISSUER_SECRET on the API");
+  const amount = usdcToStroops(usdc ?? "100");
+  if (amount <= 0n || amount > usdcToStroops("10000")) throw new HttpError(400, "faucet amount must be between 0 and 10,000 USDC");
+  const { txHash } = await mintTestUsdc(address, amount);
+  addEvent("sandbox.faucet", address, `${stroopsToUsdc(amount)} USDC ${txHash}`);
+  return c.json({ address, usdc: stroopsToUsdc(amount), txHash });
 });
 
 // ---- Airtime (simulated) --------------------------------------------------------

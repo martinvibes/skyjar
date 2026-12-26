@@ -8,7 +8,6 @@
  *   await wallet.payInvoice(invoiceFromAny402);
  */
 import { Address, Keypair, TransactionBuilder, rpc, xdr } from "@stellar/stellar-sdk";
-import { randomBytes, createHash } from "node:crypto";
 import { keypairSigner, type SkyjarSigner } from "./signer";
 import type {
   CashoutOptions,
@@ -131,8 +130,10 @@ export class Skyjar {
    */
   async createLink(opts: { signer: SkyjarSigner | Keypair; amountUsdc: string; memo?: string }): Promise<ClaimableLink> {
     const signer = toSigner(opts.signer);
-    const secret = randomBytes(32).toString("hex");
-    const paymentHash = createHash("sha256").update(Buffer.from(secret, "hex")).digest("hex");
+    const secretBytes = new Uint8Array(32);
+    globalThis.crypto.getRandomValues(secretBytes);
+    const secret = bytesToHex(secretBytes);
+    const paymentHash = bytesToHex(new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", secretBytes)));
     const created = await this.request({ receiver: signer.publicKey(), amountUsdc: opts.amountUsdc, memo: opts.memo });
     const withInvoice = await this.call<PaymentLink>("POST", `/v1/requests/${created.id}/invoice`, { paymentHash });
     return {
@@ -207,6 +208,12 @@ function toSigner(s: SkyjarSigner | Keypair): SkyjarSigner {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function bytesToHex(bytes: Uint8Array): string {
+  let out = "";
+  for (const b of bytes) out += b.toString(16).padStart(2, "0");
+  return out;
+}
 
 /**
  * Sign the provider-built `pay` transaction:

@@ -7,8 +7,9 @@ import { resolveInput, routeOf } from "../src/resolve";
 import { detectNetwork } from "../src/topups";
 
 test("resolve: one box recognises every input kind", () => {
-  assert.equal(resolveInput("$alice").kind, "cashtag");
-  assert.equal(resolveInput("$alice").kind === "cashtag" && resolveInput("$alice").address, "alice@cash.app");
+  const tag = resolveInput("$alice");
+  assert.equal(tag.kind, "cashtag");
+  assert.equal(tag.kind === "cashtag" ? tag.address : "", "alice@cash.app");
   assert.equal(resolveInput("08031234567").kind, "phone");
   const phone = resolveInput("08031234567");
   assert.equal(phone.kind === "phone" && phone.e164, "+2348031234567");
