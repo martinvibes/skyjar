@@ -167,9 +167,7 @@ fn lowercase(invoice: &[u8]) -> Result<Vec<u8>, ParseError> {
 }
 
 fn to_words(data: &[u8]) -> Result<Vec<u8>, ParseError> {
-    data.iter()
-        .map(|c| CHARSET.iter().position(|x| x == c).map(|i| i as u8).ok_or(Malformed))
-        .collect()
+    data.iter().map(|c| CHARSET.iter().position(|x| x == c).map(|i| i as u8).ok_or(Malformed)).collect()
 }
 
 /// Bech32 checksum over the prefix and the data. Valid when it comes to 1.

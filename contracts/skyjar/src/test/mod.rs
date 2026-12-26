@@ -172,8 +172,6 @@ impl World {
 
     pub fn terms_with(&self, text: &str, receiver: &Address, msat_per_usdc: u64) -> String {
         let (contract, receiver) = (self.skyjar.address.to_string(), receiver.to_string());
-        std::format!(
-            r#"[["text/plain","{text}"],["application/skyjar","v1:{contract}:{receiver}:{msat_per_usdc}"]]"#
-        )
+        std::format!(r#"[["text/plain","{text}"],["application/skyjar","v1:{contract}:{receiver}:{msat_per_usdc}"]]"#)
     }
 }

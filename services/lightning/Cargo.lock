@@ -2009,8 +2009,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "skyjar-provider"
-version = "0.1.0"
+name = "skyjar-lightning"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "axum",

@@ -1,18 +1,18 @@
+# Builds
 target/
-test_snapshots/
 node_modules/
 .next/
 dist/
+*.tsbuildinfo
+test_snapshots/
+
+# Local state. `.data` holds Lightning node keys and the local test chain.
+.data/
+
+# Secrets
 .env
 .env.*
 !.env.example
+
 *.log
 .DS_Store
-
-skyjar-provider-data*/
-skyjar-bitcoind-data*/
-skyjar-wallet-data*/
-skyjar-api-state.json
-
-apps/web/dist/
-*.tsbuildinfo

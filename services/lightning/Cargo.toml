@@ -1,0 +1,20 @@
+[package]
+name = "skyjar-lightning"
+version = "0.2.0"
+edition = "2021"
+publish = false
+description = "A Lightning node with a small private HTTP API. Skyjar runs it as the provider, and again as a stand-in for other people's wallets."
+
+[dependencies]
+anyhow = "1"
+axum = "0.8"
+env_logger = "0.11"
+hex = "0.4"
+ldk-node = "0.7.1"
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time"] }
+
+[profile.release]
+strip = "symbols"
