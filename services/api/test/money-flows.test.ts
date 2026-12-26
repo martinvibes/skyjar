@@ -1,0 +1,200 @@
+/**
+ * What happens to money when something goes wrong halfway. The chain and the
+ * node are stand-ins here, so each failure can be put exactly where it hurts.
+ * `npm run e2e` runs the same flows for real.
+ */
+import assert from "node:assert/strict";
+import { beforeEach, test } from "node:test";
+import { StellarError, TESTNET, type Call } from "@skyjar/sdk";
+import { Incomings } from "../src/flows/incoming";
+import { Payments } from "../src/flows/payments";
+import type { SentPayment } from "../src/lightning/node";
+import { Store } from "../src/store";
+import { ADA, BEN, incoming, payment } from "./helpers";
+
+const HASH = incoming().hash;
+
+let store: Store;
+let sent: string[];
+/** What Stellar says to a call, by method. Undefined means it works. */
+let refuse: Record<string, Error | undefined>;
+let lightning: SentPayment | null;
+let held: { payment_hash: string; msat: number; claim_deadline: number | null }[];
+let delivered: boolean;
+let events: string[];
+
+const chain = {
+  address: BEN,
+  deployment: TESTNET,
+  contract: { delivery: async () => (delivered ? { receiver: BEN, amount: 1n } : null) },
+  send: async (call: Call, options?: { onSend?: (hash: string) => void }) => {
+    options?.onSend?.(`tx-${call.method}`);
+    const problem = refuse[call.method];
+    if (problem) throw problem;
+    sent.push(call.method);
+    events.push(call.method);
+    return { hash: `tx-${call.method}`, ledger: 1, value: null };
+  },
+  outcome: async (hash: string) => {
+    const problem = refuse.outcome;
+    if (problem) throw problem;
+    return { hash, ledger: 1, value: null };
+  },
+};
+const node = {
+  pay: async () => lightning,
+  payment: async () => lightning,
+  held: async () => ({ height: 100, payments: held }),
+  claim: async () => (events.push("take the Lightning money"), true),
+  giveBack: async (hash: string) => {
+    events.push("give the Lightning money back");
+    held = held.filter((payment) => payment.payment_hash !== hash);
+    return true;
+  },
+};
+const config = { feeBps: 50, bond: 5_000_000n, maxPayment: 10n ** 10n, deadlineSeconds: 3_600, blockSeconds: 600 };
+const nothing = {} as never;
+const payments = () => new Payments(config, store, chain as never, node as never, nothing, nothing, nothing);
+const incomings = () => new Incomings(config, store, chain as never, node as never, nothing, nothing, nothing);
+
+beforeEach((t) => {
+  store = new Store(":memory:");
+  sent = [];
+  events = [];
+  refuse = {};
+  delivered = false;
+  lightning = { status: "succeeded", preimage: "aa".repeat(32), reason: null };
+  held = [{ payment_hash: HASH, msat: 10_000_000, claim_deadline: 103 }];
+  if ("mock" in t) t.mock.method(console, "error", () => {});
+});
+
+const pay = async (changes: Parameters<typeof payment>[0]) => {
+  store.payments.insert(payment(changes));
+  await payments().flow.move("p1");
+  return store.payments.get("p1")!;
+};
+const receive = async (changes: Parameters<typeof incoming>[0] = {}) => {
+  store.incoming.insert(incoming({ state: "held", ...changes }));
+  await incomings().flow.move(HASH);
+  return store.incoming.get(HASH)!;
+};
+
+test("a signed payment goes all the way", async () => {
+  const row = await pay({ state: "submitted", entry: "signed" });
+  assert.deepEqual([row.state, row.lock_tx, row.end_tx], ["settled", "tx-pay", "tx-claim"]);
+});
+
+test("if Stellar refuses the lock, nothing is paid", async () => {
+  refuse.pay = new StellarError("There is not enough USDC in this account.", 10);
+  const row = await pay({ state: "submitted", entry: "signed" });
+  assert.deepEqual([row.state, row.problem, sent], ["failed", "There is not enough USDC in this account.", []]);
+});
+
+test("after a crash, a lock that was on its way is looked up and not sent again", async () => {
+  const row = await pay({ state: "submitted", entry: "signed", lock_tx: "tx-before-the-crash" });
+  assert.equal(row.state, "settled");
+  assert.deepEqual(sent, ["claim"]);
+});
+
+test("a lock that got lost is a failed payment, not a paid one", async () => {
+  refuse.outcome = new StellarError("Stellar did not take the transaction in time. Nothing was moved.");
+  const row = await pay({ state: "submitted", entry: "signed", lock_tx: "tx-lost" });
+  assert.deepEqual([row.state, sent], ["failed", []]);
+});
+
+test("a Lightning payment that fails gives the USDC back", async () => {
+  lightning = { status: "failed", preimage: null, reason: "No route." };
+  const row = await pay({ state: "locked" });
+  assert.deepEqual([row.state, row.problem, sent], ["refunded", "No route.", ["cancel_payment"]]);
+});
+
+test("a Lightning payment that is still going is never cancelled", async () => {
+  lightning = { status: "pending", preimage: null, reason: null };
+  const row = await pay({ state: "locked", deadline: Math.floor(Date.now() / 1_000) - 60 });
+  assert.deepEqual([row.state, sent], ["paying", []]);
+});
+
+test("a receipt is kept until the contract has it", async (t) => {
+  t.mock.method(console, "error", () => {});
+  refuse.claim = new Error("the network is down");
+  const row = await pay({ state: "locked" });
+  assert.deepEqual([row.state, row.preimage], ["paid", "aa".repeat(32)]);
+  refuse = {};
+  await payments().flow.move("p1");
+  assert.equal(store.payments.get("p1")!.state, "settled");
+});
+
+test("someone else may show the receipt first", async () => {
+  refuse.claim = new StellarError("This is already finished.", 3);
+  assert.equal((await pay({ state: "paid", preimage: "aa".repeat(32) })).state, "settled");
+});
+
+test("airtime that cannot be sent is refunded through the contract", async () => {
+  const order = { kind: "airtime" as const, state: "locked" as const, order_id: "7", hash: null, invoice: null };
+  assert.equal((await pay({ ...order, phone: "+2348031230000" })).state, "refunded");
+  assert.deepEqual(sent, ["cancel_order"]);
+});
+
+test("a payment nobody signs is forgotten", async () => {
+  store.payments.insert(payment({ state: "signing" }));
+  await payments().flow.move("p1");
+  assert.equal(store.payments.get("p1"), undefined);
+});
+
+test("money coming in is delivered before the secret is shown", async () => {
+  assert.equal((await receive()).state, "settled");
+  assert.deepEqual(events, ["deliver", "take the Lightning money"]);
+});
+
+test("if the USDC cannot be delivered, the payer gets their money back", async () => {
+  refuse.deliver = new StellarError("This account cannot hold USDC yet.", 13);
+  const row = await receive();
+  assert.deepEqual([row.state, row.problem], ["returned", "This account cannot hold USDC yet."]);
+  assert.deepEqual(events, ["give the Lightning money back"]);
+});
+
+test("with too little time left, nothing is delivered", async () => {
+  held[0]!.claim_deadline = 101;
+  assert.equal((await receive()).state, "returned");
+  assert.deepEqual(events, ["give the Lightning money back"]);
+});
+
+test("money that already went back is not delivered for", async () => {
+  held = [];
+  assert.equal((await receive()).state, "returned");
+  assert.deepEqual(events, []);
+});
+
+test("a delivery just before a crash is not made twice", async () => {
+  refuse.deliver = new StellarError("The receiver already has everything they are owed.", 33);
+  assert.equal((await receive()).state, "settled");
+  assert.deepEqual(events, ["take the Lightning money"]);
+});
+
+test("a delivery that Stellar did not answer is tried again", async (t) => {
+  t.mock.method(console, "error", () => {});
+  refuse.deliver = new Error("the network is down");
+  assert.equal((await receive()).state, "held");
+  assert.deepEqual(events, [], "and the secret stays secret");
+});
+
+test("a cheating provider waits until the contract has made it good", async () => {
+  assert.equal((await receive({ drill: 1 })).state, "kept");
+  delivered = true;
+  await incomings().flow.move(HASH);
+  assert.equal(store.incoming.get(HASH)!.state, "made_good");
+});
+
+test("money that arrives after an invoice has run out goes straight back", async () => {
+  store.incoming.insert(incoming({ state: "expired" }));
+  await incomings().watchNode();
+  assert.deepEqual(events, ["give the Lightning money back"]);
+});
+
+test("nobody can be shown the secret before the receiver is paid", async () => {
+  const { showIncoming } = await import("../src/flows/incoming");
+  for (const state of ["waiting", "held", "delivered", "kept", "returning", "returned"] as const) {
+    assert.equal(showIncoming(incoming({ state })).preimage, null, state);
+  }
+  assert.ok(ADA !== BEN);
+});

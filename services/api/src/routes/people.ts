@@ -10,7 +10,7 @@ import { field, limit, readBody } from "./http";
 const RECENT = "ORDER BY created_at DESC LIMIT 100";
 
 /** Opening a wallet, signing in, and everything that belongs to one person. */
-export function peopleRoutes({ sessions, names, links, wallets, store }: Services) {
+export function peopleRoutes({ chain, sessions, names, links, wallets, store }: Services) {
   const signedIn = (c: Context) => sessions.read(c.req.header("authorization")?.replace(/^Bearer /, ""));
   const account = (address: string): Account => ({
     address,
@@ -19,11 +19,11 @@ export function peopleRoutes({ sessions, names, links, wallets, store }: Service
   });
 
   return new Hono()
-    .post("/wallets", limit(20), async (c) => {
+    .post("/wallets", limit(60), async (c) => {
       const { address } = await readBody(c, z.object({ address: field.account }));
       return c.json({ transaction: await wallets.open(address) });
     })
-    .post("/wallets/signed", limit(20), async (c) => {
+    .post("/wallets/signed", limit(60), async (c) => {
       const { transaction } = await readBody(c, z.object({ transaction: z.string().max(10_000) }));
       await wallets.finish(transaction);
       return c.json({ ok: true });
@@ -51,7 +51,7 @@ export function peopleRoutes({ sessions, names, links, wallets, store }: Service
       const activity: (Payment | Incoming)[] = [
         ...store.payments
           .find(`(payer = ? AND state != 'signing') OR (receiver = ? AND state = 'settled') ${RECENT}`, me, me)
-          .map(showPayment),
+          .map((row) => showPayment(row, chain.address)),
         ...store.incoming.find(`receiver = ? AND state NOT IN ('waiting', 'expired') ${RECENT}`, me).map(showIncoming),
       ];
       return c.json(activity.sort((a, b) => b.createdAt - a.createdAt));

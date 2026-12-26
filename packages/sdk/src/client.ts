@@ -1,0 +1,280 @@
+import type {
+  Account,
+  CashOut,
+  Incoming,
+  InvoiceRequest,
+  NewPayment,
+  OwnPayLink,
+  PayLink,
+  Payment,
+  PaymentRequest,
+  Recipient,
+  Status,
+} from "./api";
+import { toBase64 } from "./bytes";
+import { calls, type Call } from "./calls";
+import { ContractReader } from "./contract";
+import { TESTNET, type Deployment } from "./deployment";
+import { SkyjarError } from "./errors";
+import { toStroops } from "./money";
+import { signCall, type Signer } from "./signer";
+
+const POLL_MS = 1_000;
+/** How long to keep asking a server that does not answer. */
+const PATIENCE_MS = 120_000;
+
+export interface SkyjarOptions {
+  /** Where the API runs, such as https://api.example.com. Empty for the same website. */
+  apiUrl: string;
+  /** Whose key signs. Without one, you can look but not pay. */
+  signer?: Signer;
+  /** The contract to trust. The API cannot talk you into using another one. */
+  deployment?: Deployment;
+  /** A session from an earlier `signIn`. */
+  token?: string;
+}
+
+/**
+ * A Skyjar wallet. It asks the API for everything, and checks whatever it is
+ * asked to sign against the contract it was made for.
+ */
+export class Skyjar {
+  readonly deployment: Deployment;
+  /** The contract itself, read from Stellar without going through the API. */
+  readonly contract: ContractReader;
+  token: string | undefined;
+  private readonly apiUrl: string;
+  private readonly signer: Signer | undefined;
+
+  constructor({ apiUrl, signer, deployment = TESTNET, token }: SkyjarOptions) {
+    this.apiUrl = apiUrl.replace(/\/$/, "");
+    this.signer = signer;
+    this.deployment = deployment;
+    this.contract = new ContractReader(deployment);
+    this.token = token;
+  }
+
+  get address(): string {
+    return this.key().address;
+  }
+
+  status(): Promise<Status> {
+    return this.get("/v1/status");
+  }
+
+  // --- Your wallet ---------------------------------------------------------------
+
+  /** Get the account ready to hold USDC. Costs nothing, and does nothing if it already is. */
+  async openWallet(): Promise<void> {
+    const { transaction } = await this.post<{ transaction: string | null }>("/v1/wallets", { address: this.address });
+    if (!transaction) return;
+    await this.post("/v1/wallets/signed", { transaction: await this.key().signTransaction(transaction) });
+  }
+
+  /** Prove that the account is yours. Needed for your history, your links and your name, never to pay. */
+  async signIn(): Promise<Account> {
+    const { message } = await this.post<{ message: string }>("/v1/session/challenge", { address: this.address });
+    const signature = toBase64(await this.key().signMessage(message));
+    const session = await this.post<{ token: string; account: Account }>("/v1/session", { message, signature });
+    this.token = session.token;
+    return session.account;
+  }
+
+  account(): Promise<Account> {
+    return this.get("/v1/me");
+  }
+
+  /** Choose the name in your Lightning address. The old one keeps working. */
+  setName(name: string): Promise<Account> {
+    return this.request("PUT", "/v1/me/name", { name });
+  }
+
+  /** Everything you sent and received, newest first. */
+  activity(): Promise<(Payment | Incoming)[]> {
+    return this.get("/v1/me/activity");
+  }
+
+  /** USDC in the account, in stroops, straight from Stellar. */
+  balance(): Promise<bigint> {
+    return this.contract.balance(this.address);
+  }
+
+  // --- Sending -------------------------------------------------------------------
+
+  /** Who something is, before paying them. */
+  recipient(to: string): Promise<Recipient> {
+    return this.get(`/v1/recipient?to=${encodeURIComponent(to)}`);
+  }
+
+  /** Work out what a payment costs. Nothing moves until it is confirmed. */
+  prepare(request: Omit<PaymentRequest, "payer">): Promise<NewPayment> {
+    return this.post("/v1/payments", { ...request, payer: this.address });
+  }
+
+  /** Sign a prepared payment, exactly as it was shown, and send it on its way. */
+  async confirm({ payment, sign }: NewPayment): Promise<Payment> {
+    if (payment.payer !== this.address) throw new Error("Refused to sign: this payment is for another account.");
+    const entry = await signCall(sign, payerCall(this.deployment, payment), this.key(), this.deployment.networkPassphrase);
+    return this.post(`/v1/payments/${payment.id}/signature`, { entry });
+  }
+
+  /** Prepare, confirm and wait. `most` is the most USDC this may cost, fee included. */
+  async pay(request: Omit<PaymentRequest, "payer">, { most }: { most: string }): Promise<Payment> {
+    const prepared = await this.prepare(request);
+    const { amount, invoice } = prepared.payment;
+    if (toStroops(amount) > toStroops(most)) throw new Error(`Refused to pay: this costs ${amount} USDC, more than ${most}.`);
+    if (/^ln(bc|tb)/i.test(request.to) && invoice && invoice !== request.to.toLowerCase()) {
+      throw new Error("Refused to pay: this is not the invoice you gave.");
+    }
+    return this.follow(await this.confirm(prepared));
+  }
+
+  payment(id: string): Promise<Payment> {
+    return this.get(`/v1/payments/${id}`);
+  }
+
+  // --- Receiving -----------------------------------------------------------------
+
+  /** Ask for money over Lightning. It arrives as USDC. */
+  receive(request: Omit<InvoiceRequest, "receiver">): Promise<Incoming> {
+    return this.post("/v1/invoices", { ...request, receiver: this.address });
+  }
+
+  incoming(hash: string): Promise<Incoming> {
+    return this.get(`/v1/invoices/${hash}`);
+  }
+
+  links(): Promise<OwnPayLink[]> {
+    return this.get("/v1/me/links");
+  }
+
+  /** Make a page where anyone can pay you. Leave out `usdc` to let them choose. */
+  createLink(link: { title: string; usdc?: string; once?: boolean }): Promise<OwnPayLink> {
+    return this.post("/v1/me/links", link);
+  }
+
+  closeLink(id: string): Promise<OwnPayLink> {
+    return this.request("DELETE", `/v1/me/links/${id}`);
+  }
+
+  link(id: string): Promise<PayLink> {
+    return this.get(`/v1/links/${id}`);
+  }
+
+  /** An invoice for someone's link, for a wallet that is not on Skyjar. */
+  linkInvoice(id: string, usdc?: string): Promise<Incoming> {
+    return this.post(`/v1/links/${id}/invoices`, { usdc });
+  }
+
+  // --- Both ----------------------------------------------------------------------
+
+  /**
+   * Wait until nothing more will happen, calling `onChange` on the way. The
+   * payment goes on without us, so a lost connection is no reason to stop.
+   */
+  async follow<T extends Payment | Incoming>(record: T, onChange?: (latest: T) => void): Promise<T> {
+    let latest = record;
+    let heard = Date.now();
+    while (!isFinal(latest)) {
+      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+      const next = await this.latest(latest).catch((error: unknown) => {
+        if (!mayPass(error) || Date.now() - heard > PATIENCE_MS) throw error;
+        return null;
+      });
+      if (!next) continue;
+      heard = Date.now();
+      if (next.state !== latest.state) onChange?.(next);
+      latest = next;
+    }
+    return latest;
+  }
+
+  private latest<T extends Payment | Incoming>(record: T): Promise<T> {
+    const answer = record.type === "payment" ? this.payment(record.id) : this.incoming(record.hash);
+    return answer as Promise<T>;
+  }
+
+  cashOut(): Promise<CashOut> {
+    return this.get("/v1/cash-out");
+  }
+
+  /** Test networks only. */
+  readonly sandbox = {
+    usdc: () => this.post<{ hash: string }>("/v1/sandbox/usdc", { address: this.address }),
+    /** An invoice from the test wallet, to try paying. */
+    invoice: (sats: number, note?: string) =>
+      this.post<{ invoice: string }>("/v1/sandbox/invoices", { sats, note }).then(({ invoice }) => invoice),
+    /** Have the test wallet pay a Skyjar invoice. */
+    pay: (invoice: string) => this.post<TestPayment>("/v1/sandbox/payments", { invoice }),
+    /** How that is going, with the receipt the payer got. */
+    payment: (hash: string) => this.get<TestPayment>(`/v1/sandbox/payments/${hash}`),
+  };
+
+  private key(): Signer {
+    if (!this.signer) throw new Error("This needs a signer. Pass one when you create Skyjar.");
+    return this.signer;
+  }
+
+  private get<T>(path: string): Promise<T> {
+    return this.request("GET", path);
+  }
+
+  private post<T>(path: string, body: object): Promise<T> {
+    return this.request("POST", path, body);
+  }
+
+  private async request<T>(method: string, path: string, body?: object): Promise<T> {
+    const reply = await fetch(this.apiUrl + path, {
+      method,
+      headers: {
+        ...(body && { "content-type": "application/json" }),
+        ...(this.token && { authorization: `Bearer ${this.token}` }),
+      },
+      body: body && JSON.stringify(body),
+    }).catch(() => {
+      throw new SkyjarError(0, "unreachable", "Could not reach Skyjar. Check your connection and try again.");
+    });
+    const json = (await reply.json().catch(() => ({}))) as { error?: { code: string; message: string } };
+    if (reply.ok) return json as T;
+    throw new SkyjarError(
+      reply.status,
+      json.error?.code ?? "unreachable",
+      json.error?.message ?? "Skyjar did not answer. Try again in a moment.",
+    );
+  }
+}
+
+/** Trouble with the connection or the server, not with what was asked. */
+function mayPass(error: unknown): boolean {
+  return error instanceof SkyjarError && (error.status === 0 || error.status === 429 || error.status >= 500);
+}
+
+export interface TestPayment {
+  status: "pending" | "succeeded" | "failed";
+  preimage: string | null;
+  reason: string | null;
+}
+
+const FINAL = new Set(["settled", "refunded", "failed", "returned", "expired", "made_good"]);
+
+/** True once nothing more will happen. */
+export function isFinal({ state }: Payment | Incoming): boolean {
+  return FINAL.has(state);
+}
+
+/** What someone signs to make a payment, and the one transfer it lets the contract make. */
+export function payerCall(deployment: Deployment, payment: Payment): { call: Call; allowed: Call[] } {
+  const { payer, provider, receiver, invoice, airtime, deadline } = payment;
+  const amount = toStroops(payment.amount);
+  const bond = toStroops(payment.bond);
+  const intoContract = calls.transfer(deployment, payer, deployment.contract, amount);
+  if (receiver) return { call: calls.transfer(deployment, payer, receiver, amount), allowed: [] };
+  if (provider && invoice) {
+    return { call: calls.pay(deployment, { payer, provider, amount, bond, invoice, deadline }), allowed: [intoContract] };
+  }
+  if (provider && airtime) {
+    const order = { id: BigInt(airtime.order), payer, seller: provider, amount, bond, deadline };
+    return { call: calls.order(deployment, order), allowed: [intoContract] };
+  }
+  throw new Error("Refused to sign: this payment does not say what it is for.");
+}

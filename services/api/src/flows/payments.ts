@@ -287,13 +287,14 @@ function refund({ deployment }: Chain, row: PaymentRow): Call {
   return row.order_id ? calls.refundOrder(deployment, BigInt(row.order_id)) : calls.refundPayment(deployment, row.hash!);
 }
 
-export function showPayment(row: PaymentRow): Payment {
+export function showPayment(row: PaymentRow, provider: string): Payment {
   return {
     type: "payment",
     id: row.id,
     kind: row.kind,
     state: row.state,
     payer: row.payer,
+    provider: row.kind === "usdc" ? null : provider,
     recipient: row.recipient,
     receiver: row.receiver,
     amount: fromStroops(row.amount),

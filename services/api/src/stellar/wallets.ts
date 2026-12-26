@@ -29,7 +29,7 @@ export class Wallets {
     issuerSecret?: string,
   ) {
     // Its own channels: people who never sign must not hold up payments.
-    this.channels = new Channels(chain.provider, "wallets", 6);
+    this.channels = new Channels(chain.provider, "wallets", 12);
     this.usdc = new Asset("USDC", chain.deployment.issuer);
     this.issuer = issuerSecret ? Keypair.fromSecret(issuerSecret) : null;
     if (this.issuer && this.issuer.publicKey() !== chain.deployment.issuer) {
@@ -54,9 +54,10 @@ export class Wallets {
   async open(address: string): Promise<string | null> {
     if (!StrKey.isValidEd25519PublicKey(address)) throw badRequest("That is not a Stellar account.");
     if (await this.canHoldUsdc(address)) return null;
-    if (this.openings.size >= this.channels.keys.length) {
-      throw unavailable("Many people are opening wallets right now. Try again in a minute.");
-    }
+    // When it is busy, whoever has been thinking the longest has to start again.
+    // Otherwise a few people who never sign would keep everyone else out.
+    const [oldest] = this.openings.keys();
+    if (oldest && this.openings.size >= this.channels.keys.length) this.forget(oldest);
 
     const exists = await this.exists(address);
     const channel = await this.channels.borrow();
@@ -87,12 +88,19 @@ export class Wallets {
     const given = TransactionBuilder.fromXdr(signed, this.chain.deployment.networkPassphrase);
     const id = toHex(given.hash());
     const opening = this.openings.get(id);
-    if (!opening) throw conflict("That took too long. Open the wallet again.");
+    if (!opening) {
+      const owner = given.operations.at(-1)?.source;
+      // Signed twice, such as in two tabs. The wallet is open, so all is well.
+      if (owner && (await this.canHoldUsdc(owner))) return;
+      throw conflict("That took too long. Open the wallet again.");
+    }
+    clearTimeout(opening.timer);
+    this.openings.delete(id);
     try {
       for (const signature of given.signatures) opening.transaction.addDecoratedSignature(signature);
       await this.chain.launch(opening.transaction, [opening.channel, this.chain.provider]);
     } finally {
-      this.forget(id);
+      this.channels.giveBack(opening.channel);
     }
   }
 
@@ -122,6 +130,7 @@ export class Wallets {
     );
   }
 
+  /** Give up on an opening that nobody signed. */
   private forget(id: string): void {
     const opening = this.openings.get(id);
     if (!opening) return;

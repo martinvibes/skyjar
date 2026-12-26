@@ -49,6 +49,8 @@ export interface Payment {
   kind: PaymentKind;
   state: PaymentState;
   payer: string;
+  /** Who carries it out and puts up the bond. Null when the USDC goes straight to someone. */
+  provider: string | null;
   /** Who gets it, the way the payer would say it. */
   recipient: string;
   /** Their Stellar address, when the USDC goes straight to them. */

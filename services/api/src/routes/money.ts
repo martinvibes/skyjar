@@ -8,7 +8,7 @@ import type { Services } from "../services";
 import { field, limit, readBody } from "./http";
 
 /** Sending and receiving. None of it needs a sign-in: a payment is its payer's signature. */
-export function moneyRoutes({ recipients, payments, incomings, links, testWallet }: Services) {
+export function moneyRoutes({ chain, recipients, payments, incomings, links, testWallet }: Services) {
   const drillsOnlyInTests = (drill?: boolean) => {
     if (drill && !testWallet) throw badRequest("Drills only run on test networks.");
   };
@@ -41,13 +41,13 @@ export function moneyRoutes({ recipients, payments, incomings, links, testWallet
       );
       drillsOnlyInTests(request.drill);
       const { row, sign } = await payments.create(request);
-      const created: NewPayment = { payment: showPayment(row), sign };
+      const created: NewPayment = { payment: showPayment(row, chain.address), sign };
       return c.json(created, 201);
     })
-    .get("/payments/:id", (c) => c.json(showPayment(payments.get(c.req.param("id")))))
+    .get("/payments/:id", (c) => c.json(showPayment(payments.get(c.req.param("id")), chain.address)))
     .post("/payments/:id/signature", async (c) => {
       const { entry } = await readBody(c, z.object({ entry: z.string().max(20_000) }));
-      return c.json(showPayment(payments.submit(c.req.param("id"), entry)));
+      return c.json(showPayment(payments.submit(c.req.param("id"), entry), chain.address));
     })
 
     .post("/invoices", limit(60), async (c) => {

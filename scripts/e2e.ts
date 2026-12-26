@@ -1,0 +1,204 @@
+/**
+ * Checks every promise Skyjar makes against a running server: the real contract
+ * on Stellar testnet, real Lightning nodes, and wallets made a moment ago.
+ *
+ *   npm run e2e                                  the server on this machine
+ *   npm run e2e -- https://api.example.com       any other one
+ *   npm run e2e -- <address> refund cheat        only stories with these words
+ */
+import assert from "node:assert/strict";
+import { Keypair, xdr } from "@stellar/stellar-sdk";
+import {
+  calls,
+  Courier,
+  fromHex,
+  fromStroops,
+  keypairSigner,
+  readPromise,
+  sha256,
+  Skyjar,
+  SkyjarError,
+  TESTNET,
+  termsHash,
+  toHex,
+  toStroops,
+  type Incoming,
+} from "@skyjar/sdk";
+
+const [first, ...rest] = process.argv.slice(2);
+const apiUrl = first?.startsWith("http") ? first : "http://127.0.0.1:8788";
+const words = first?.startsWith("http") ? rest : process.argv.slice(2);
+const deployment = TESTNET;
+
+const stories: Record<string, () => Promise<void>> = {
+  async "pays a Lightning invoice, and the receipt fits the contract"() {
+    const ada = await newPerson();
+    const before = await ada.balance();
+    const invoice = await ada.sandbox.invoice(5_000, "Coffee");
+    const payment = await ada.pay({ to: invoice }, { most: "10" });
+
+    assert.equal(payment.state, "settled", payment.problem ?? "");
+    assert.equal(before - (await ada.balance()), toStroops(payment.amount), "exactly the shown amount left the wallet");
+    assert.equal(toHex(sha256(fromHex(payment.preimage!))), payment.hash, "the receipt opens the invoice");
+    const record = await ada.contract.payment(payment.hash!);
+    assert.equal(record?.state, "settled");
+    assert.equal(record?.payer, ada.address);
+    await assert.rejects(ada.prepare({ to: invoice }), /already being paid, or was paid/, "and it cannot be paid twice");
+  },
+
+  async "pays a Lightning address an amount in dollars"() {
+    const ada = await newPerson();
+    const { payment, sign } = await ada.prepare({ to: "shop", usdc: "2" });
+    const fee = toStroops(payment.amount) - toStroops("2");
+    assert.ok(fee > 0n && fee <= toStroops("0.0101"), `2 USDC cost ${payment.amount}`);
+    assert.equal((await ada.follow(await ada.confirm({ payment, sign }))).state, "settled");
+  },
+
+  async "gets paid in USDC at a Lightning address"() {
+    const ben = await newPerson();
+    const { name } = await ben.account();
+    const offer = await getJson(`${apiUrl}/.well-known/lnurlp/${name}`);
+    assert.equal(offer.tag, "payRequest");
+    const { pr, verify } = await getJson(`${apiUrl}${new URL(offer.callback).pathname}?amount=4000000`);
+    const facts = await ben.contract.invoice(pr);
+    assert.equal(facts.descriptionHash, termsHash(offer.metadata), "the invoice signs the offer");
+    assert.equal(readPromise(offer.metadata)?.receiver, ben.address, "and the offer promises the money to Ben");
+
+    const before = await ben.balance();
+    const incoming = await paidByTestWallet(ben, await ben.incoming(facts.paymentHash));
+    assert.equal(incoming.state, "settled", incoming.problem ?? "");
+    assert.equal((await ben.balance()) - before, toStroops(incoming.amount));
+    assert.equal((await getJson(`${apiUrl}${new URL(verify).pathname}`)).settled, true);
+  },
+
+  async "takes one payment on a link, then closes it"() {
+    const ben = await newPerson();
+    const link = await ben.createLink({ title: "Logo design", usdc: "3", once: true });
+    const paid = await paidByTestWallet(ben, await ben.linkInvoice(link.id));
+    assert.equal(paid.state, "settled", paid.problem ?? "");
+    assert.ok(toStroops(paid.amount) >= toStroops("3") && toStroops(paid.amount) < toStroops("3.001"));
+    assert.equal((await ben.link(link.id)).open, false);
+    await assert.rejects(ben.linkInvoice(link.id), /paid already/);
+    assert.equal((await ben.links())[0]?.payments, 1);
+  },
+
+  async "sends USDC to someone by name, for free"() {
+    const [ada, ben] = [await newPerson(), await newPerson()];
+    const before = await ben.balance();
+    const { name } = await ben.account();
+    const payment = await ada.pay({ to: name, usdc: "12.5" }, { most: "12.5" });
+    assert.equal(payment.state, "settled", payment.problem ?? "");
+    assert.equal((await ben.balance()) - before, toStroops("12.5"));
+    assert.equal((await ben.activity()).length, 1, "and Ben sees it");
+  },
+
+  async "tops up a phone, and gives the money back if that fails"() {
+    const ada = await newPerson();
+    const good = await ada.pay({ to: "0803 123 4567", ngn: 500 }, { most: "2" });
+    assert.equal(good.state, "settled", good.problem ?? "");
+    const before = await ada.balance();
+    const bad = await ada.pay({ to: "+2348031230000", ngn: 500 }, { most: "2" });
+    assert.equal(bad.state, "refunded");
+    assert.equal(await ada.balance(), before);
+  },
+
+  async "refunds the payer and adds the bond when the provider does nothing"() {
+    const ada = await newPerson();
+    const before = await ada.balance();
+    const payment = await ada.pay({ to: "shop", usdc: "5", drill: true }, { most: "5.1" });
+    assert.equal(payment.state, "refunded");
+    assert.equal((await ada.balance()) - before, toStroops(payment.bond), "ahead by exactly the bond");
+  },
+
+  async "makes a provider that keeps the money pay a tenth extra"() {
+    const ben = await newPerson();
+    const before = await ben.balance();
+    const asked = await ben.receive({ usdc: "4", note: "Cheat me", drill: true });
+    const receipt = await receiptFromTestWallet(ben, asked);
+    assert.equal(await ben.balance(), before, "Ben got nothing");
+    assert.equal((await ben.incoming(asked.hash)).preimage, null, "and the provider says nothing");
+
+    // Nobody asks the provider. The receipt goes straight to the contract.
+    const courier = await Courier.hire(deployment);
+    await courier.send(calls.claimUnpaid(deployment, asked.invoice, receipt, asked.terms));
+    const owed = toStroops(asked.amount);
+    assert.equal((await ben.balance()) - before, owed + owed / 10n);
+    assert.equal((await ben.follow(asked)).state, "made_good");
+    await assert.rejects(
+      courier.send(calls.claimUnpaid(deployment, asked.invoice, receipt, asked.terms)),
+      /already has everything/,
+      "and only once",
+    );
+  },
+
+  async "refuses signatures for anything but the payment that was shown"() {
+    const [ada, eve] = [await newPerson(), await newPerson()];
+    const small = await ada.prepare({ to: "shop", usdc: "1" });
+    const large = await ada.prepare({ to: "shop", usdc: "50" });
+    await assert.rejects(ada.confirm({ ...small, sign: large.sign }), /not for what you agreed to/, "in the wallet");
+    await assert.rejects(eve.confirm(small), /another account/);
+
+    const signed = await ada.confirm(small);
+    const entry = xdr.SorobanAuthorizationEntry.fromXdr(large.sign.entry, "base64").toXdr("base64");
+    await post(`/v1/payments/${large.payment.id}/signature`, { entry });
+    assert.equal((await ada.follow(large.payment)).state, "failed", "an unsigned payment goes nowhere");
+    assert.equal((await ada.follow(signed)).state, "settled");
+  },
+};
+
+const started = Date.now();
+const chosen = Object.entries(stories).filter(([name]) => words.every((word) => name.includes(word)));
+const results = await Promise.all(
+  chosen.map(async ([name, tell]) => {
+    const begin = Date.now();
+    const problem = await tell().then(
+      () => null,
+      (error: unknown) => error,
+    );
+    console.log(`${problem ? "✗" : "✓"} ${name} (${Math.round((Date.now() - begin) / 1_000)} s)`);
+    if (problem) console.log(problem);
+    return problem === null;
+  }),
+);
+const passed = results.filter(Boolean).length;
+console.log(`\n${passed} of ${results.length} passed in ${Math.round((Date.now() - started) / 1_000)} s, against ${apiUrl}`);
+process.exit(passed === results.length ? 0 : 1);
+
+/** Someone with a new wallet, 100 test USDC and a name. */
+async function newPerson(): Promise<Skyjar> {
+  const signer = keypairSigner(Keypair.random(), deployment.networkPassphrase);
+  const person = new Skyjar({ apiUrl, signer, deployment });
+  await person.openWallet();
+  await Promise.all([person.sandbox.usdc(), person.signIn()]);
+  assert.equal(fromStroops(await person.balance()), "100");
+  return person;
+}
+
+async function paidByTestWallet(receiver: Skyjar, asked: Incoming): Promise<Incoming> {
+  await receiver.sandbox.pay(asked.invoice);
+  return receiver.follow(asked);
+}
+
+/** Pay with the test wallet, and get the receipt from the payer's side. */
+async function receiptFromTestWallet(receiver: Skyjar, asked: Incoming): Promise<string> {
+  let sent = await receiver.sandbox.pay(asked.invoice);
+  while (sent.status === "pending") {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    sent = await receiver.sandbox.payment(asked.hash);
+  }
+  assert.equal(sent.status, "succeeded", sent.reason ?? "");
+  return sent.preimage!;
+}
+
+async function getJson(url: string): Promise<any> {
+  return (await fetch(url)).json();
+}
+
+async function post(path: string, body: object): Promise<void> {
+  const reply = await fetch(apiUrl + path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!reply.ok) throw new SkyjarError(reply.status, "refused", await reply.text());
+}

@@ -26,12 +26,14 @@ export class Flow<Row extends Moving> {
     for (const id of this.table.keys("check_at <= ? ORDER BY check_at LIMIT 100", Date.now())) void this.move(id);
   }
 
-  /** Take one record as far as it will go for now. */
+  /** Take one record as far as it will go for now. Never throws: one bad record must not stop the server. */
   async move(id: string): Promise<void> {
     if (this.moving.has(id)) return;
     this.moving.add(id);
     try {
       while (await this.step(id));
+    } catch (error) {
+      console.error(`${id} could not be moved:`, error);
     } finally {
       this.moving.delete(id);
     }
@@ -64,5 +66,5 @@ export class Flow<Row extends Moving> {
 }
 
 function waitAfter(tries: number): number {
-  return Math.min(FIRST_WAIT_MS * 1.2 ** tries, LONGEST_WAIT_MS);
+  return Math.min(Math.round(FIRST_WAIT_MS * 1.2 ** tries), LONGEST_WAIT_MS);
 }

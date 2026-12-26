@@ -1,7 +1,7 @@
 /** Something Skyjar refused, with a message that can be shown to a person. */
 export class SkyjarError extends Error {
   constructor(
-    /** HTTP status: below 500 means the request was refused, not that we broke. */
+    /** HTTP status, or 0 without a connection. From 400 to 499, the request itself was refused. */
     readonly status: number,
     readonly code: string,
     message: string,

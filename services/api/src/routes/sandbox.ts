@@ -17,7 +17,7 @@ export function sandboxRoutes({ chain, wallets, testWallet }: Services) {
   };
 
   return new Hono()
-    .post("/usdc", limit(10), async (c) => {
+    .post("/usdc", limit(60), async (c) => {
       const { address } = await readBody(c, z.object({ address: field.account }));
       if (!(await wallets.canHoldUsdc(address))) throw conflict("Open the wallet first.");
       if ((await chain.contract.balance(address)) >= ENOUGH) throw conflict("You have plenty of test USDC already.");
