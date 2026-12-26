@@ -4,6 +4,7 @@ import type { Store } from "../store";
 
 const FIRST = "amber brave calm clever cosmic gentle golden happy lucky mellow misty noble quick quiet silver sunny swift tidy warm wild".split(" ");
 const SECOND = "badger comet crane dolphin falcon finch fox harbor heron ibex koala lark lynx maple otter panda raven river tiger willow".split(" ");
+const MOST_NAMES = 10;
 const TAKEN_BY_US = ["admin", "api", "help", "info", "pay", "root", "shop", "skyjar", "support", "test"];
 
 /** Names people can be paid by. A new name does not break the old one. */
@@ -43,7 +44,12 @@ export class Names {
     const owner = this.find(name);
     if (TAKEN_BY_US.includes(name) || (owner && owner !== address)) throw conflict(`${name} is taken.`);
     if (owner) this.store.names.update(name, { chosen_at: Date.now() });
-    else this.store.names.insert({ name, address, chosen_at: Date.now() });
+    else {
+      if (this.store.names.find("address = ?", address).length >= MOST_NAMES) {
+        throw conflict(`You have had ${MOST_NAMES} names, and they are all still yours. Go back to one of those.`);
+      }
+      this.store.names.insert({ name, address, chosen_at: Date.now() });
+    }
     return name;
   }
 

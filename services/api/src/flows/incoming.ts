@@ -37,6 +37,8 @@ const GRACE_SECONDS = 60;
 const SAFE_BLOCKS = 2;
 /** Below this, moving the money costs more than the money. */
 export const LEAST_USDC = 100_000n; // 0.01
+/** Each drill takes this and a tenth more from the deposit that stands behind everyone else's money. */
+const MOST_DRILL = 100_000_000n; // 10
 const TOO_LATE = "There was not enough time left to send the USDC safely, so the payer got their money back.";
 
 /** An invoice for someone's wallet, once the price is known. */
@@ -101,6 +103,7 @@ export class Incomings {
   async issue({ receiver, msat, terms, note, linkId, drill, ...given }: ForWallet): Promise<IncomingRow> {
     const amount = given.amount ?? stroopsFor(BigInt(msat), readPromise(terms)!.msatPerUsdc);
     if (amount < LEAST_USDC) throw badRequest(`The least you can ask for is ${fromStroops(LEAST_USDC)} USDC.`);
+    if (drill && amount > MOST_DRILL) throw badRequest(`A drill can be up to ${fromStroops(MOST_DRILL)} USDC.`);
     const most = this.provider.mostToDeliver();
     if (amount > most) throw badRequest(`The most you can ask for right now is ${fromStroops(most)} USDC.`);
     if (msat > this.provider.ready().canTakeMsat) throw unavailable("The provider cannot take that much right now.");
@@ -208,20 +211,18 @@ export class Incomings {
   // --- Steps -------------------------------------------------------------------
 
   private async deliver(row: IncomingRow): Promise<Partial<IncomingRow>> {
-    const { deployment, address, contract } = this.chain;
+    const { deployment, address } = this.chain;
     const { height, payments } = await this.node.held();
     const held = payments.find((payment) => payment.payment_hash === row.hash);
     if (!held) {
-      // It went back by itself. Only a delivery just before a crash could have been in time.
-      const delivered = await contract.delivery(address, row.hash);
-      return delivered ? { state: "settled" } : { state: "returned", problem: TOO_LATE };
+      return (await this.wasDelivered(row)) ? { state: "settled" } : { state: "returned", problem: TOO_LATE };
     }
     if (held.claim_deadline !== null && held.claim_deadline - height < SAFE_BLOCKS) {
-      return { state: "returning", problem: TOO_LATE };
+      return (await this.wasDelivered(row)) ? { state: "delivered" } : { state: "returning", problem: TOO_LATE };
     }
     try {
       await this.chain.send(calls.deliver(deployment, address, row.hash, row.receiver, BigInt(row.amount)), {
-        onSend: (end_tx) => this.store.incoming.update(row.hash, { end_tx }),
+        onSend: (end_tx) => this.store.incoming.update(row.hash, { end_tx, updated_at: Date.now() }),
       });
       return { state: "delivered" };
     } catch (error) {
@@ -229,6 +230,16 @@ export class Incomings {
       if (error.code === ContractError.AlreadyDelivered) return { state: "delivered" };
       return { state: "returning", problem: error.message };
     }
+  }
+
+  /** Whether an earlier try got through. One that is still on its way has to land first, or run out. */
+  private async wasDelivered({ hash, end_tx, updated_at }: IncomingRow): Promise<boolean> {
+    if (end_tx) {
+      await this.chain.outcome(end_tx, updated_at).catch((error: unknown) => {
+        if (!(error instanceof StellarError)) throw error;
+      });
+    }
+    return (await this.chain.contract.delivery(this.chain.address, hash)) !== null;
   }
 
   private async topUp(row: IncomingRow): Promise<Partial<IncomingRow>> {

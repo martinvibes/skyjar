@@ -60,14 +60,25 @@ export class Provider {
 
   /** Get everything in place. Safe to run again: it only does what is missing. */
   async start(): Promise<void> {
+    const { contract, address } = this.chain;
     await this.openAccounts();
-    await this.fund();
-    await this.join();
-    await this.refresh();
+    await this.wallets.openOwn();
+    await this.mintIfLow(await contract.balance(address));
+    if (!(await contract.provider(address))) await this.join();
+    await this.tend();
   }
 
-  /** Look at everything again. Throws if something is wrong. */
-  async refresh(): Promise<void> {
+  /** Look at everything again, and fill up what has run low. Throws if something is wrong. */
+  async tend(): Promise<void> {
+    await this.refresh();
+    const { record, balance } = this.ready();
+    const missing = record.leaveAfter > 0 ? 0n : this.config.deposit - record.deposit;
+    const minted = await this.mintIfLow(balance);
+    if (missing > 0n) await this.chain.send(calls.topUp(this.chain.deployment, this.chain.address, missing));
+    if (minted || missing > 0n) await this.refresh();
+  }
+
+  private async refresh(): Promise<void> {
     try {
       const { contract, address } = this.chain;
       const [record, balance, node] = await Promise.all([
@@ -109,23 +120,15 @@ export class Provider {
     await chain.launch(await chain.draft(chain.provider, create), [chain.provider]);
   }
 
-  private async fund(): Promise<void> {
-    const { chain, wallets } = this;
-    await wallets.openOwn();
-    if (wallets.canMint && (await chain.contract.balance(chain.address)) < TEST_USDC / 2n) {
-      await wallets.mint(chain.address, TEST_USDC);
-    }
+  private async mintIfLow(balance: bigint): Promise<boolean> {
+    if (!this.wallets.canMint || balance >= TEST_USDC / 2n) return false;
+    await this.wallets.mint(this.chain.address, TEST_USDC);
+    return true;
   }
 
   private async join(): Promise<void> {
     const { chain } = this;
-    const { deployment, address, contract } = chain;
-    const record = await contract.provider(address);
-    if (record) {
-      const missing = this.config.deposit - record.deposit;
-      if (missing > 0n) await chain.send(calls.topUp(deployment, address, missing));
-      return;
-    }
+    const { deployment, address } = chain;
     // The node signs the provider's address, so nobody can join with a node that is not theirs.
     const proof = await this.node.invoice({
       msat: 1_000,

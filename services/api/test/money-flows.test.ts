@@ -21,12 +21,20 @@ let refuse: Record<string, Error | undefined>;
 let lightning: SentPayment | null;
 let held: { payment_hash: string; msat: number; claim_deadline: number | null }[];
 let delivered: boolean;
+/** How the contract says a payment or an order ended. */
+let ended: "settled" | "refunded";
 let events: string[];
+/** What the node was asked to keep to when it last paid. */
+let limits: { maxBlocks?: number } | undefined;
 
 const chain = {
   address: BEN,
   deployment: TESTNET,
-  contract: { delivery: async () => (delivered ? { receiver: BEN, amount: 1n } : null) },
+  contract: {
+    delivery: async () => (delivered ? { receiver: BEN, amount: 1n } : null),
+    payment: async () => ({ state: ended }),
+    order: async () => ({ state: ended }),
+  },
   send: async (call: Call, options?: { onSend?: (hash: string) => void }) => {
     options?.onSend?.(`tx-${call.method}`);
     const problem = refuse[call.method];
@@ -43,7 +51,10 @@ const chain = {
 };
 const node = {
   invoice: async () => ({ invoice: "lnbcrt1new" }),
-  pay: async () => lightning,
+  pay: async (_invoice: string, asked: { maxBlocks?: number }) => {
+    limits = asked;
+    return lightning;
+  },
   payment: async () => lightning,
   held: async () => ({ height: 100, payments: held }),
   claim: async () => (events.push("take the Lightning money"), true),
@@ -56,7 +67,9 @@ const node = {
 const config = { feeBps: 50, bond: 5_000_000n, maxPayment: 10n ** 10n, deadlineSeconds: 3_600, blockSeconds: 600 };
 const nothing = {} as never;
 const incomings = () => new Incomings(config, store, chain as never, node as never, nothing, nothing, nothing);
-const payments = () => new Payments(config, store, chain as never, node as never, nothing, nothing, nothing, incomings());
+const recipients = { stillOwed: () => {} };
+const payments = () =>
+  new Payments(config, store, chain as never, node as never, nothing, recipients as never, nothing, incomings());
 
 beforeEach((t) => {
   store = new Store(":memory:");
@@ -64,6 +77,8 @@ beforeEach((t) => {
   events = [];
   refuse = {};
   delivered = false;
+  ended = "settled";
+  limits = undefined;
   lightning = { status: "succeeded", preimage: "aa".repeat(32), reason: null };
   held = [{ payment_hash: HASH, msat: 10_000_000, claim_deadline: 103 }];
   if ("mock" in t) t.mock.method(console, "error", () => {});
@@ -109,10 +124,28 @@ test("a Lightning payment that fails gives the USDC back", async () => {
   assert.deepEqual([row.state, row.problem, sent], ["refunded", "No route.", ["cancel_payment"]]);
 });
 
+const inMinutes = (minutes: number) => Math.floor(Date.now() / 1_000) + minutes * 60;
+
 test("a Lightning payment that is still going is never cancelled", async () => {
   lightning = { status: "pending", preimage: null, reason: null };
-  const row = await pay({ state: "locked", deadline: Math.floor(Date.now() / 1_000) - 60 });
+  const row = await pay({ state: "locked", deadline: inMinutes(-1) });
   assert.deepEqual([row.state, sent], ["paying", []]);
+});
+
+test("a Lightning payment has to end well before the payer can have a refund", async () => {
+  // Otherwise the payer could pay themselves, wait for the refund, and only then take the Lightning money.
+  await pay({ state: "locked", deadline: inMinutes(48 * 60) });
+  assert.equal(limits!.maxBlocks, 215, "36 of the 48 hours, at 10 minutes a block");
+  await payments().flow.move((store.payments.insert(payment({ id: "p2", state: "locked", deadline: inMinutes(30 * 24 * 60) })), "p2"));
+  assert.equal(limits!.maxBlocks, 1_008, "and never more than a week");
+});
+
+test("with no time left to pay, the USDC goes back", async () => {
+  lightning = null;
+  const row = await pay({ state: "locked", deadline: inMinutes(5) });
+  assert.equal(limits, undefined, "nothing was sent");
+  assert.deepEqual([row.state, sent], ["refunded", ["cancel_payment"]]);
+  assert.match(row.problem!, /no time left/);
 });
 
 test("a receipt is kept until the contract has it", async (t) => {
@@ -128,6 +161,20 @@ test("a receipt is kept until the contract has it", async (t) => {
 test("someone else may show the receipt first", async () => {
   refuse.claim = new StellarError("This is already finished.", 3);
   assert.equal((await pay({ state: "paid", preimage: "aa".repeat(32) })).state, "settled");
+});
+
+test("a receipt that comes after the refund is not called a success", async () => {
+  refuse.claim = new StellarError("This is already finished.", 3);
+  ended = "refunded";
+  const row = await pay({ state: "paid", preimage: "aa".repeat(32) });
+  assert.equal(row.state, "refunded");
+  assert.match(row.problem!, /after the deadline/);
+});
+
+test("someone else may ask for the refund first", async () => {
+  refuse.refund_payment = new StellarError("This is already finished.", 3);
+  ended = "refunded";
+  assert.equal((await pay({ state: "refunding", drill: 1 })).state, "refunded");
 });
 
 test("airtime that cannot be sent is refunded through the contract", async () => {
@@ -178,6 +225,15 @@ test("whoever asks for an amount gets exactly that, and the contract stands behi
   }
 });
 
+test("a drill cannot empty the deposit that everyone relies on", async () => {
+  const rates = { msatPerUsdc: async () => 2_000_000n };
+  const provider = { mostToDeliver: () => 10n ** 10n, ready: () => ({ canTakeMsat: 10 ** 12 }) };
+  const wallets = { canHoldUsdc: async () => true };
+  const all = [config, store, chain, node, provider, wallets, rates] as unknown as ConstructorParameters<typeof Incomings>;
+  await new Incomings(...all).create({ receiver: ADA, usdc: "10", drill: true });
+  await assert.rejects(new Incomings(...all).create({ receiver: ADA, usdc: "10.01", drill: true }), /up to 10 USDC/);
+});
+
 test("money coming in is delivered before the secret is shown", async () => {
   assert.equal((await receive()).state, "settled");
   assert.deepEqual(events, ["deliver", "take the Lightning money"]);
@@ -194,6 +250,13 @@ test("with too little time left, nothing is delivered", async () => {
   held[0]!.claim_deadline = 101;
   assert.equal((await receive()).state, "returned");
   assert.deepEqual(events, ["give the Lightning money back"]);
+});
+
+test("a delivery that got through is paid for, even if we find out late", async () => {
+  held[0]!.claim_deadline = 101;
+  delivered = true;
+  assert.equal((await receive({ end_tx: "tx-before-the-crash" })).state, "settled");
+  assert.deepEqual(events, ["take the Lightning money"]);
 });
 
 test("money that already went back is not delivered for", async () => {

@@ -1,6 +1,5 @@
-import { lookup } from "node:dns/promises";
-import { BlockList, isIP } from "node:net";
 import { badRequest } from "../errors";
+import { fetchPublic } from "./public-web";
 
 /** An offer to be paid, as LUD-06 describes it. */
 export interface PayOffer {
@@ -59,51 +58,6 @@ export async function requestInvoice(offer: PayOffer, msat: number, note?: strin
     throw badRequest(typeof reply.reason === "string" ? reply.reason : "Their wallet did not send an invoice.");
   }
   return reply.pr;
-}
-
-/**
- * Fetch JSON from an address that a stranger gave us. It has to be a public
- * website, so nobody can use this server to look around our private network.
- */
-async function fetchPublic(url: string): Promise<Record<string, unknown>> {
-  let target: URL;
-  try {
-    target = new URL(url);
-  } catch {
-    throw badRequest("That is not a web address.");
-  }
-  const unreachable = badRequest(`${target.hostname} did not answer like a Lightning wallet.`);
-  if (target.protocol !== "https:" || target.port !== "" || isIP(target.hostname)) throw unreachable;
-  try {
-    const found = await lookup(target.hostname, { all: true });
-    if (found.some(({ address, family }) => PRIVATE.check(address, family === 6 ? "ipv6" : "ipv4"))) throw unreachable;
-    const reply = await fetch(target, { signal: AbortSignal.timeout(8_000), redirect: "error" });
-    const text = await reply.text();
-    if (text.length > 100_000) throw unreachable;
-    return JSON.parse(text) as Record<string, unknown>;
-  } catch {
-    throw unreachable;
-  }
-}
-
-const PRIVATE = new BlockList();
-for (const [network, bits] of [
-  ["0.0.0.0", 8],
-  ["10.0.0.0", 8],
-  ["100.64.0.0", 10],
-  ["127.0.0.0", 8],
-  ["169.254.0.0", 16],
-  ["172.16.0.0", 12],
-  ["192.168.0.0", 16],
-] as const) {
-  PRIVATE.addSubnet(network, bits, "ipv4");
-}
-for (const [network, bits] of [
-  ["::", 127],
-  ["fc00::", 7],
-  ["fe80::", 10],
-] as const) {
-  PRIVATE.addSubnet(network, bits, "ipv6");
 }
 
 function checksum(values: number[]): number {

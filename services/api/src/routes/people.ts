@@ -29,18 +29,18 @@ export function peopleRoutes({ chain, sessions, names, links, wallets, store }: 
       return c.json({ ok: true });
     })
 
-    .post("/session/challenge", async (c) => {
+    .post("/session/challenge", limit(60), async (c) => {
       const { address } = await readBody(c, z.object({ address: field.account }));
       return c.json({ message: sessions.challenge(address) });
     })
-    .post("/session", async (c) => {
+    .post("/session", limit(60), async (c) => {
       const { message, signature } = await readBody(c, z.object({ message: z.string(), signature: z.string() }));
       const { address, token, expiresAt } = sessions.open(message, signature);
       return c.json({ token, expiresAt, account: account(address) });
     })
 
     .get("/me", (c) => c.json(account(signedIn(c))))
-    .put("/me/name", async (c) => {
+    .put("/me/name", limit(60), async (c) => {
       const me = signedIn(c);
       const { name } = await readBody(c, z.object({ name: z.string() }));
       names.choose(me, name);
@@ -60,7 +60,7 @@ export function peopleRoutes({ chain, sessions, names, links, wallets, store }: 
     })
 
     .get("/me/links", (c) => c.json(links.of(signedIn(c))))
-    .post("/me/links", async (c) => {
+    .post("/me/links", limit(60), async (c) => {
       const me = signedIn(c);
       const wanted = await readBody(c, z.object({ title: z.string(), usdc: field.usdc, once: z.boolean().default(false) }));
       return c.json(links.create(me, { ...wanted, usdc: wanted.usdc ? readUsdc(wanted.usdc) : null }), 201);

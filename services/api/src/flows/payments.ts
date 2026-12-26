@@ -59,9 +59,9 @@ export class Payments {
       submitted: (row) => this.lock(row),
       locked: (row) => (row.drill ? this.stall(row) : this.carryOut(row)),
       paying: async (row) => progress(await this.node.payment(row.hash!)),
-      paid: async (row) => ({ state: "settled", end_tx: await this.close(settle(this.chain, row)) }),
-      cancelling: async (row) => ({ state: "refunded", end_tx: await this.close(cancel(this.chain, row)) }),
-      refunding: async (row) => ({ state: "refunded", end_tx: await this.close(refund(this.chain, row)) }),
+      paid: (row) => this.close(row, settle(this.chain, row)),
+      cancelling: (row) => this.close(row, cancel(this.chain, row)),
+      refunding: (row) => this.close(row, refund(this.chain, row)),
     });
   }
 
@@ -114,6 +114,7 @@ export class Payments {
     } catch {
       throw badRequest("That is not a signed authorization.");
     }
+    this.recipients.stillOwed(row);
     const now = Date.now();
     const signed = this.store.payments.update(id, { state: "submitted", entry, check_at: now, updated_at: now });
     void this.flow.move(id);
@@ -232,6 +233,11 @@ export class Payments {
     // The Lightning payment has to be over, one way or the other, well before the deadline.
     const secondsLeft = row.deadline - Date.now() / 1_000;
     const blocks = Math.floor((secondsLeft * 0.75) / this.config.blockSeconds);
+    if (blocks < 1) {
+      const started = await this.node.payment(row.hash!);
+      if (!started) return { state: "cancelling", problem: "There was no time left to pay it, so you got your USDC back." };
+      return progress(started) ?? { state: "paying" };
+    }
     const sent = await this.node.pay(row.invoice!, {
       maxBlocks: Math.min(blocks, MOST_BLOCKS),
       maxFeeMsat: Math.max(50_000, Math.ceil(row.msat! / 100)),
@@ -249,13 +255,17 @@ export class Payments {
     };
   }
 
-  /** Send the call that ends it. Someone else may have sent it first, and that is just as good. */
-  private async close(call: Call): Promise<string | null> {
+  /** Send the call that ends it. If someone else was first, the contract says how it ended. */
+  private async close(row: PaymentRow, call: Call): Promise<Partial<PaymentRow>> {
+    const { chain } = this;
     try {
-      return (await this.chain.send(call)).hash;
+      const { hash: end_tx } = await chain.send(call);
+      return { state: row.state === "paid" ? "settled" : "refunded", end_tx };
     } catch (error) {
-      if (error instanceof StellarError && error.code === ContractError.AlreadySettled) return null;
-      throw error;
+      if (!(error instanceof StellarError) || error.code !== ContractError.AlreadySettled) throw error;
+      const record = await (row.order_id ? chain.contract.order(BigInt(row.order_id)) : chain.contract.payment(row.hash!));
+      if (record?.state === "settled") return { state: "settled", problem: null };
+      return { state: "refunded", problem: row.problem ?? "The receipt came after the deadline, so you got your USDC back." };
     }
   }
 }

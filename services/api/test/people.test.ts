@@ -61,6 +61,14 @@ test("names are made up, chosen, kept and never stolen", () => {
   assert.equal(names.lightningAddress(BEN), `${BEN}@skyjar.example`, "everyone has an address");
 });
 
+test("nobody can take all the names", () => {
+  const names = new Names(new Store(":memory:"), "skyjar.example");
+  names.ensure(ADA);
+  for (let i = 1; i < 10; i++) names.choose(ADA, `ada-${i}`);
+  assert.throws(() => names.choose(ADA, "one-more"), /10 names/);
+  assert.equal(names.choose(ADA, "ada-1"), "ada-1", "but can go back to an old one");
+});
+
 test("a link for one payment closes after one payment", () => {
   const store = new Store(":memory:");
   const links = new Links(store, new Names(store, "skyjar.example"), "https://skyjar.example");

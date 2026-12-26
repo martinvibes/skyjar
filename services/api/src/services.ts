@@ -49,7 +49,7 @@ export function createServices(config: Config) {
     if (liquidity) every(20_000, "liquidity", () => liquidity.tend());
     await untilDone("provider", () => provider.start());
     console.log(`provider: ready as ${chain.address}`);
-    every(10_000, "provider", () => provider.refresh());
+    every(10_000, "provider", () => provider.tend());
     every(1_000, "payments", () => payments.flow.tick());
     every(1_000, "incoming", async () => {
       await incomings.watchNode();

@@ -45,7 +45,7 @@ export function moneyRoutes({ chain, recipients, payments, incomings, links, tes
       return c.json(created, 201);
     })
     .get("/payments/:id", (c) => c.json(showPayment(payments.get(c.req.param("id")), chain.address)))
-    .post("/payments/:id/signature", async (c) => {
+    .post("/payments/:id/signature", limit(60), async (c) => {
       const { entry } = await readBody(c, z.object({ entry: z.string().max(20_000) }));
       return c.json(showPayment(payments.submit(c.req.param("id"), entry), chain.address));
     })

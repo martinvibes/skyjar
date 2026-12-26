@@ -1,13 +1,13 @@
 import { StrKey } from "@stellar/stellar-sdk";
 import { invoiceIn, toStroops, unwrapCode } from "@skyjar/sdk";
-import { badRequest, notFound } from "../errors";
+import { badRequest, conflict, notFound } from "../errors";
 import { addressUrl, decodeLnurl, readOffer, requestInvoice } from "../lightning/lnurl";
 import type { LightningNode } from "../lightning/node";
 import type { Provider } from "../money/provider";
 import type { Links } from "../people/links";
 import type { Names } from "../people/names";
 import type { Chain } from "../stellar/chain";
-import type { Store } from "../store";
+import type { PaymentRow, Store } from "../store";
 import { readPhone, type Phone } from "./airtime";
 
 /** The name in our own domain that the test wallet answers to. */
@@ -104,6 +104,18 @@ export class Recipients {
     }
   }
 
+  /** Check again just before the money moves: somebody else may have paid it in the meantime. */
+  stillOwed({ kind, hash, link_id }: PaymentRow): void {
+    if (kind !== "usdc") return;
+    if (hash) {
+      const beingPaid = this.store.payments.find("hash = ? AND kind = 'usdc' AND state = 'submitted'", hash).length > 0;
+      if (beingPaid || this.store.incoming.get(hash)?.state !== "waiting") {
+        throw conflict("Somebody else has paid this in the meantime, or it has expired. Nothing was sent.");
+      }
+    }
+    if (link_id) this.links.open(link_id);
+  }
+
   private async invoice(invoice: string): Promise<Payable> {
     const { node } = this.provider.ready();
     if (networkOf(invoice) !== node.network) {
@@ -125,6 +137,7 @@ export class Recipients {
     // One of ours: whoever it is for has a Skyjar wallet, so the USDC can go straight there.
     const ours = this.store.incoming.get(facts.paymentHash);
     if (ours?.state !== "waiting") throw badRequest("That invoice has been used or has expired.");
+    if (ours.phone) throw badRequest("That invoice buys airtime. Send to the phone number itself instead.");
     const person = this.person(ours.receiver);
     const label = ours.note ? `${ours.note} (${person.label})` : person.label;
     return { ...person, label, usdc: BigInt(ours.amount), invoiceHash: ours.hash };

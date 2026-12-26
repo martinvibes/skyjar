@@ -187,7 +187,8 @@ struct Payment {
 }
 
 /// Start paying an invoice, and say how that is going. Asking again for the
-/// same invoice is safe: it is never paid twice.
+/// same invoice is safe: it is never paid twice. `failed` means that nothing
+/// was paid and nothing will be, so it is only said when that is certain.
 async fn pay(State(app): State<App>, Json(pay): Json<Pay>) -> Reply<Payment> {
     let invoice: Bolt11Invoice = pay.invoice.parse().map_err(|_| bad_request("not a Lightning invoice"))?;
     let mut route = RouteParametersConfig { max_total_routing_fee_msat: pay.max_fee_msat, ..Default::default() };
@@ -197,13 +198,15 @@ async fn pay(State(app): State<App>, Json(pay): Json<Pay>) -> Reply<Payment> {
     let hash = invoice.payment_hash().to_byte_array();
     match app.node.bolt11_payment().send(&invoice, Some(route)) {
         Ok(_) | Err(NodeError::DuplicatePayment) => {}
-        Err(error) => {
-            log::warn!("could not send {}: {error}", hex::encode(hash));
+        Err(NodeError::PaymentSendingFailed | NodeError::InvalidInvoice) => {
             let reason = "No Lightning route reaches this wallet right now.".to_string();
-            app.records.fail(hex::encode(hash), reason).map_err(|e| failed("cannot save", e))?;
+            app.records.fail(hex::encode(hash), reason.clone()).map_err(|e| failed("cannot save", e))?;
+            return Ok(Json(Payment { status: "failed", reason: Some(reason), ..Default::default() }));
         }
+        // With any other trouble the payment may be on its way after all.
+        Err(error) => return Err(failed("cannot say if this was sent", error)),
     }
-    Ok(Json(app.progress(hash).unwrap_or(Payment { status: "failed", ..Default::default() })))
+    app.progress(hash).map(Json).ok_or_else(|| failed("cannot say if this was sent", "no record of it"))
 }
 
 async fn payment(State(app): State<App>, Path(hash): Path<String>) -> Reply<Payment> {
