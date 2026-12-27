@@ -23,7 +23,7 @@ import type { PaymentRow, Store } from "../store";
 import { LEAST_NGN, MOST_NGN, topUp } from "./airtime";
 import { Flow } from "./flow";
 import type { Incomings } from "./incoming";
-import { readUsdc, type Payable, type Recipients } from "./recipients";
+import { checkNetwork, readUsdc, type Payable, type Recipients } from "./recipients";
 
 /** A drill has to end while someone is watching. The contract wants at least a minute. */
 const DRILL_SECONDS = 75;
@@ -152,11 +152,12 @@ export class Payments {
     const rate = await this.rates.msatPerUsdc();
     const msat = to.msat ?? (await this.wantedMsat(request, rate));
     const amounts = this.withFee(divideUp(BigInt(msat) * STROOPS_PER_USDC, rate));
-    const { canPayMsat } = this.provider.ready();
+    const { canPayMsat, node } = this.provider.ready();
     if (msat > canPayMsat) {
       throw unavailable(`The most the provider can send right now is ${Math.floor(canPayMsat / 1_000).toLocaleString("en")} sats.`);
     }
     const invoice = await to.invoice(msat, request.note);
+    checkNetwork(invoice, node.network);
     // The contract reads the invoice, not us: what it sees is what it will enforce.
     const facts = await this.chain.contract.invoice(invoice);
     if (facts.msat !== BigInt(msat)) throw badRequest("Their wallet asked for a different amount.");

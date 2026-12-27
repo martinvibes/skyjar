@@ -107,24 +107,17 @@ export class Recipients {
   /** Check again just before the money moves: somebody else may have paid it in the meantime. */
   stillOwed({ kind, hash, link_id }: PaymentRow): void {
     if (kind !== "usdc") return;
-    if (hash) {
-      const beingPaid = this.store.payments.find("hash = ? AND kind = 'usdc' AND state = 'submitted'", hash).length > 0;
-      if (beingPaid || this.store.incoming.get(hash)?.state !== "waiting") {
-        throw conflict("Somebody else has paid this in the meantime, or it has expired. Nothing was sent.");
-      }
-    }
-    if (link_id) this.links.open(link_id);
+    const onItsWay = (column: "hash" | "link_id", value: string) =>
+      this.store.payments.find(`${column} = ? AND kind = 'usdc' AND state = 'submitted'`, value).length > 0;
+    const isTaken =
+      (hash && (onItsWay("hash", hash) || this.store.incoming.get(hash)?.state !== "waiting")) ||
+      (link_id && this.links.open(link_id).once && onItsWay("link_id", link_id));
+    if (isTaken) throw conflict("Somebody else has paid this in the meantime, or it has expired. Nothing was sent.");
   }
 
   private async invoice(invoice: string): Promise<Payable> {
     const { node } = this.provider.ready();
-    if (networkOf(invoice) !== node.network) {
-      throw badRequest(
-        networkOf(invoice) === "bitcoin"
-          ? "That invoice asks for real bitcoin. This is the test version, so it can only pay test invoices."
-          : `That invoice is for the ${networkOf(invoice)} network. This one is ${node.network}.`,
-      );
-    }
+    checkNetwork(invoice, node.network);
     const facts = await this.chain.contract.invoice(invoice);
     if (facts.nodeId !== node.node_id) {
       return {
@@ -186,6 +179,16 @@ export class Recipients {
     const label = this.names.of(address) ?? address;
     return { kind: "usdc" as const, label, receiver: address, usdc: null, linkId: null, invoiceHash: null };
   }
+}
+
+export function checkNetwork(invoice: string, ours: string): void {
+  const theirs = networkOf(invoice);
+  if (theirs === ours) return;
+  throw badRequest(
+    theirs === "bitcoin"
+      ? "They ask for real bitcoin. This is the test version, so it can only pay test invoices."
+      : `That invoice is for the ${theirs} network. This one is ${ours}.`,
+  );
 }
 
 /** The Bitcoin network an invoice is for, from how it starts. */

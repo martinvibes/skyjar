@@ -45,6 +45,9 @@ test("a price that was agreed on is worthless once somebody else has paid", () =
   const { id } = links.create(BEN, { title: "Logo", usdc: 30_000_000n, once: true });
   const throughLink = payment({ kind: "usdc", hash: null, link_id: id, receiver: BEN });
   recipients.stillOwed(throughLink);
+  store.payments.insert(payment({ id: "p2", kind: "usdc", state: "submitted", hash: null, link_id: id, receiver: BEN }));
+  assert.throws(() => recipients.stillOwed(throughLink), /somebody else/i, "even if theirs is still on its way");
+  store.payments.update("p2", { state: "failed" });
   links.close(BEN, id);
   assert.throws(() => recipients.stillOwed(throughLink), /closed/);
 

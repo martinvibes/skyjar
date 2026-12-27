@@ -33,6 +33,8 @@ import { readUsdc } from "./recipients";
 const INVOICE_SECONDS = 15 * 60;
 /** Lightning may still bring money for an invoice that has just run out. */
 const GRACE_SECONDS = 60;
+/** How long an invoice that nobody paid can still be looked at. */
+const FORGET_AFTER_MS = 24 * 60 * 60_000;
 /** Blocks that must be left before held money goes back by itself, or we do not start delivering. */
 const SAFE_BLOCKS = 2;
 /** Below this, moving the money costs more than the money. */
@@ -81,6 +83,7 @@ export class Incomings {
   ) {
     this.flow = new Flow(store.incoming, {
       waiting: async (row) => (isOver(row) ? { state: "expired" } : { check_at: overAt(row) }),
+      expired: (row) => this.forget(row),
       held: (row) => (row.drill ? this.keep(row) : row.phone ? this.topUp(row) : this.deliver(row)),
       delivered: (row) => this.collect(row),
       returning: async (row) => {
@@ -180,7 +183,7 @@ export class Incomings {
    * it could make the provider pay the receiver a second time.
    */
   paidDirectly(hash: string, end_tx: string): void {
-    const { state } = this.get(hash);
+    const state = this.store.incoming.get(hash)?.state;
     if (state !== "waiting" && state !== "expired") return;
     this.store.incoming.update(hash, { state: "settled", preimage: null, end_tx, check_at: null, updated_at: Date.now() });
   }
@@ -209,6 +212,12 @@ export class Incomings {
   }
 
   // --- Steps -------------------------------------------------------------------
+
+  private async forget(row: IncomingRow): Promise<Partial<IncomingRow> | void> {
+    const at = overAt(row) + FORGET_AFTER_MS;
+    if (Date.now() < at) return { check_at: at };
+    this.store.incoming.remove(row.hash);
+  }
 
   private async deliver(row: IncomingRow): Promise<Partial<IncomingRow>> {
     const { deployment, address } = this.chain;

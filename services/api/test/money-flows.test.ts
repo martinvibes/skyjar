@@ -188,6 +188,15 @@ test("the provider's own money is not for others to send", async () => {
   assert.deepEqual(sent, []);
 });
 
+test("a wallet that asks for real bitcoin is refused before anything is locked", async () => {
+  const provider = { ready: () => ({ canPayMsat: 10 ** 12, node: { network: "regtest" } }) };
+  const cashApp = { kind: "lightning", label: "$ada", msat: null, invoice: async () => "lnbc50u1real" };
+  const rates = { msatPerUsdc: async () => 2_000_000n };
+  const parts = [config, store, chain, node, provider, { find: async () => cashApp }, rates, incomings()];
+  const all = parts as unknown as ConstructorParameters<typeof Payments>;
+  await assert.rejects(new Payments(...all).create({ payer: ADA, to: "$ada", usdc: "1" }), /real bitcoin/);
+});
+
 test("a payment nobody signs is forgotten", async () => {
   store.payments.insert(payment({ state: "signing" }));
   await payments().flow.move("p1");
@@ -294,6 +303,18 @@ test("money that arrives after an invoice has run out goes straight back", async
   store.incoming.insert(incoming({ state: "expired" }));
   await incomings().watchNode();
   assert.deepEqual(events, ["give the Lightning money back"]);
+});
+
+test("an invoice nobody paid is forgotten a day later", async () => {
+  const hours = (count: number) => Math.floor(Date.now() / 1_000) - count * 3_600;
+  store.incoming.insert(incoming({ expires_at: hours(1) }));
+  await incomings().flow.move(HASH);
+  assert.equal(store.incoming.get(HASH)!.state, "expired");
+  store.incoming.update(HASH, { expires_at: hours(25) });
+  await incomings().flow.move(HASH);
+  assert.equal(store.incoming.get(HASH), undefined);
+  await incomings().watchNode();
+  assert.deepEqual(events, ["give the Lightning money back"], "and money for it still goes back");
 });
 
 test("nobody can be shown the secret before the receiver is paid", async () => {
