@@ -14,8 +14,11 @@ export const SITE = {
   repo: "https://github.com/martinvibes/skyjar",
 } as const;
 
-/** Signing in with an email needs an app at dashboard.privy.io. Without one, that button is not there. */
-export const PRIVY_APP_ID = process.env.NEXT_PUBLIC_PRIVY_APP_ID || null;
+/** Skyjar's app at dashboard.privy.io, for signing in with an email. Not a secret: every page that uses it shows it. */
+const OUR_PRIVY_APP = "cmy6e8zww00130gl8ffemd5ot";
+
+/** Another copy may set an app of its own, or an empty one. Then the button for it is not there. */
+export const PRIVY_APP_ID = (process.env.NEXT_PUBLIC_PRIVY_APP_ID ?? OUR_PRIVY_APP) || null;
 
 /** A file or folder of the repository, on GitHub. */
 export function sourceUrl(path: string): string {

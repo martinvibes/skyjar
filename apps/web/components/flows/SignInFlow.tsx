@@ -102,7 +102,7 @@ function Ways({ trouble, onTrouble, onStep }: { trouble: Trouble | null; onTroub
         {trouble ? <Alert {...trouble} /> : null}
         {hasPrivy ? (
           <Button className="w-full" busy={!privy?.ready} onClick={() => void withPrivy()}>
-            Continue with email or Google
+            Continue with email
           </Button>
         ) : null}
         <Button look={hasPrivy ? "soft" : "solid"} className="w-full" onClick={() => onStep({ at: "wallets" })}>
