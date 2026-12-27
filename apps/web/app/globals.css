@@ -9,6 +9,11 @@
   --font-inter: "Avenir Next", "Helvetica Neue", "Arial Nova";
 }
 
+/* A page that is locked under a sheet must not lose the room its scrollbar had. */
+html {
+  scrollbar-gutter: stable;
+}
+
 /* The functional app canvas is the dark carbon/ink darkroom. The marketing
    route group overrides per section where it needs a paper-white block.
    Default (not `antialiased`) smoothing: on macOS it keeps light-on-dark
@@ -68,70 +73,6 @@ body {
   /* Sharp carbon panel with a hairline border and a lit top edge. */
   .card {
     @apply rounded-none border border-white/[0.09] bg-carbon shadow-[inset_0_1px_0_rgba(255,255,255,0.05)];
-  }
-
-  /* Inset, secondary panel: a hairline frame over the base, no fill jump. */
-  .panel-subtle {
-    @apply rounded-none border border-white/10 bg-white/[0.02];
-  }
-
-  /* Text input: sharp, a shade raised over carbon, hairline that brightens to
-     paper on focus. Signal colours stay off inputs: they mark states, not fields. */
-  .field {
-    @apply mt-2 w-full rounded-none border border-white/15 bg-coal px-3 py-2.5
-      text-lg font-medium tabular-nums text-paper outline-none transition
-      placeholder:text-graphite focus:border-paper;
-  }
-
-  /* Primary action: solid monochrome pill, paper fill on ink text. Never amber
-     (amber marks signals, not actions). Full width inside forms. */
-  .btn-solid {
-    @apply inline-flex w-full items-center justify-center gap-2 rounded-pill
-      bg-paper px-5 py-3 text-sm font-semibold uppercase tracking-[0.08em]
-      text-ink transition hover:bg-smoke disabled:cursor-not-allowed
-      disabled:bg-white/10 disabled:text-ash;
-  }
-
-  /* Secondary action: hairline pill for row-level actions in tables. */
-  .btn-ghost {
-    @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-pill
-      border border-white/20 px-3.5 py-1.5 text-[12px] font-semibold uppercase
-      tracking-[0.1em] text-paper transition hover:border-paper
-      disabled:cursor-not-allowed disabled:border-white/10 disabled:text-ash;
-  }
-
-  /* A key on the keyboard, for shortcut hints. */
-  .kbd {
-    @apply inline-flex h-5 min-w-5 items-center justify-center rounded-none border border-white/15
-      bg-white/[0.04] px-1 font-sans text-[11px] font-semibold text-smoke
-      shadow-[inset_0_-1px_0_rgba(255,255,255,0.08)];
-  }
-
-  /* Ledger tables: tracked labels over hairline rows, tabular figures. */
-  .table-data {
-    @apply w-full text-left text-[15px] tabular-nums;
-  }
-  .table-data th {
-    @apply whitespace-nowrap pb-3 pr-6 text-[12px] font-semibold uppercase tracking-[0.12em] text-ash;
-  }
-  .table-data td {
-    @apply whitespace-nowrap border-t border-white/[0.08] py-3.5 pr-6 align-middle font-medium text-paper;
-  }
-  .table-data tbody tr {
-    @apply transition-colors hover:bg-white/[0.025];
-  }
-  /* The app's list of screens takes a 224px column from 1440 wide, and until the
-     window is 1504 wide that leaves the screens less than the 1280 they were
-     drawn for. Close the tables up for that stretch so none is cut off. */
-  @media (min-width: 1440px) and (max-width: 1503px) {
-    .beside-nav .table-data th,
-    .beside-nav .table-data td {
-      @apply pr-3;
-    }
-  }
-  .table-data th:last-child,
-  .table-data td:last-child {
-    @apply pr-0;
   }
 }
 
@@ -272,32 +213,14 @@ body {
   }
 }
 
-/* App screen entrance: the page's top-level sections rise in with a short
-   stagger on each route change (see PageTransition). `backwards` fill keeps
-   late sections hidden through their delay, then leaves no lingering
-   transform behind. */
-.page-enter > * > * {
-  animation: fade-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+/* Each screen of the app comes up softly, once (see PageTransition). */
+.page-enter {
+  animation: page-in 340ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
-.page-enter > * > *:nth-child(2) {
-  animation-delay: 60ms;
-}
-.page-enter > * > *:nth-child(3) {
-  animation-delay: 120ms;
-}
-.page-enter > * > *:nth-child(4) {
-  animation-delay: 180ms;
-}
-.page-enter > * > *:nth-child(5) {
-  animation-delay: 240ms;
-}
-.page-enter > * > *:nth-child(n + 6) {
-  animation-delay: 300ms;
-}
-@keyframes fade-rise {
+@keyframes page-in {
   from {
     opacity: 0;
-    transform: translateY(14px);
+    transform: translateY(8px);
   }
 }
 
@@ -362,23 +285,6 @@ body {
   to {
     background-position: -200% 0;
   }
-}
-
-/* Pinned "how it works" scene (PinnedSteps, desktop only). One SVG morphs
-   through the three protocol moments; [data-phase] on the wrapper picks the
-   pose and the transitions carry the morph. transform-box keeps scaling
-   centered on each element, not the SVG origin. */
-/* The pinned band no longer carries an SVG scene; the world behind it is
-   the diagram. The .ps-* morph rules that drove it are gone with it. */
-
-/* The one sanctioned glow: a 1px amber bloom on live-signal elements only
-   (pulse dots, the active tab, Live labels). Glow as signal, never as
-   decoration; everything else keeps the no-shadow rule. */
-.glow-signal {
-  text-shadow: 0 0 8px rgba(255, 172, 46, 0.45);
-}
-.glow-signal-dot {
-  box-shadow: 0 0 6px 1px rgba(255, 172, 46, 0.6);
 }
 
 /* Fixed marketing atmosphere. The mobile render keeps only the base gradient;
@@ -530,92 +436,12 @@ body {
   clip-path: inset(0 100% 0 0);
 }
 
-/* Progress tracks. A beam is a bright segment sweeping its track: work in
-   progress whose length nobody knows (a ledger round trip, a page read). A
-   drain is a track emptying: the time left before a notice dismisses itself.
-   It pauses while the pointer is over the notice, and the notice listens for
-   its animationend, so the bar and the dismissal can never disagree. */
-.beam {
-  position: relative;
-  overflow: hidden;
-}
-.beam::after {
-  position: absolute;
-  inset: 0;
-  width: 40%;
-  background: linear-gradient(90deg, transparent, currentColor, transparent);
-  content: "";
-  animation: beam-sweep 1.3s cubic-bezier(0.45, 0, 0.55, 1) infinite;
-}
-@keyframes beam-sweep {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(250%);
-  }
-}
-.drain {
-  transform-origin: left;
-  animation: drain-out var(--drain, 6s) linear forwards;
-}
-.group:hover .drain {
-  animation-play-state: paused;
-}
-@keyframes drain-out {
-  to {
-    transform: scaleX(0);
-  }
-}
-
-/* The receipt's pending glyph: three ledger blocks written in turn. */
-.ledger-blocks > span {
-  animation: block-write 1.2s ease-in-out infinite;
-}
-.ledger-blocks > span:nth-child(2) {
-  animation-delay: 0.15s;
-}
-.ledger-blocks > span:nth-child(3) {
-  animation-delay: 0.3s;
-}
-@keyframes block-write {
-  0%,
-  100% {
-    opacity: 0.25;
-  }
-  40% {
-    opacity: 1;
-  }
-}
-
-/* The receipt card rises in from the corner and its status icon draws on. */
-.receipt-enter {
-  animation: receipt-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-@keyframes receipt-in {
-  from {
-    opacity: 0;
-    transform: translateY(16px) scale(0.98);
-  }
-}
-.draw-on {
-  stroke-dasharray: 24;
-  animation: draw-on 0.5s ease-out 0.1s backwards;
-}
-@keyframes draw-on {
-  from {
-    stroke-dashoffset: 24;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .beam::after,
-  .ledger-blocks > span,
-  .receipt-enter,
-  .draw-on,
   .hero-shimmer,
   .diagram-anim *,
-  .page-enter > * > *,
+  .page-enter,
+  .animate-appear,
+  .animate-pop,
   .lv-new,
   .lv-flash,
   .skeleton,

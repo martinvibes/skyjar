@@ -63,3 +63,21 @@ export function ago(at: number, now = Date.now()): string {
   }
   return "just now";
 }
+
+const TIME = new Intl.DateTimeFormat("en", { timeStyle: "short" });
+const DAY = new Intl.DateTimeFormat("en", { weekday: "long", month: "short", day: "numeric" });
+
+/** `5:55 PM`. Takes milliseconds. */
+export const timeOf = (at: number): string => TIME.format(at);
+
+/** `Today`, `Yesterday`, or `Friday, Dec 25`. Takes milliseconds. */
+export function dayOf(at: number, now = Date.now()): string {
+  const midnight = (time: number) => new Date(time).setHours(0, 0, 0, 0);
+  const days = Math.round((midnight(now) - midnight(at)) / 86_400_000);
+  return days === 0 ? "Today" : days === 1 ? "Yesterday" : DAY.format(at);
+}
+
+/** How long something took: `4.2 seconds`. Takes milliseconds. */
+export function took(ms: number): string {
+  return ms < 60_000 ? `${(ms / 1000).toFixed(1)} seconds` : span(Math.round(ms / 1000));
+}

@@ -3,24 +3,13 @@
 import Image from "next/image";
 import metallic from "./metallic.png";
 
-// The metallic render behind the working app screens, dimmed and frosted so it
-// reads as atmosphere, never as noise. A backdrop-blur diffuses the chrome
-// streaks into soft glows (this both gives the liquid-glass texture and lifts
-// legibility), a slow sheen drifts across, and a top-light/bottom-opaque ink
-// wash keeps the dense data at full contrast. Fixed, so content scrolls over it.
+/** The metal of the landing page, far behind the app. It holds still, so that
+ *  scrolling and typing never have to wait for it. */
 export function AppBackground() {
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
-      <div className="absolute inset-0 animate-mercury-drift">
-        <Image src={metallic} alt="" fill sizes="100vw" className="object-cover opacity-35" />
-      </div>
-
-      {/* Frosted liquid glass: soften the highlights and drift a faint sheen. */}
-      <div className="absolute inset-0 backdrop-blur-[3px]" />
-      <div className="absolute inset-0 animate-glass-sheen bg-[radial-gradient(120%_80%_at_70%_8%,rgba(255,255,255,0.07),transparent_55%)]" />
-
-      {/* Proper dimming: sheer at the very top, opaque ink over the data below. */}
-      <div className="absolute inset-0 bg-gradient-to-b from-ink/55 via-ink/92 to-ink" />
+      <Image src={metallic} alt="" fill sizes="100vw" className="object-cover opacity-25" />
+      <div className="absolute inset-0 bg-gradient-to-b from-ink/60 via-ink/95 to-ink" />
     </div>
   );
 }

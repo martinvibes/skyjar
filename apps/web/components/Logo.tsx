@@ -3,21 +3,18 @@
 import { useId } from "react";
 import { DAWN, MARK_BOX, NIGHT } from "@/lib/mark";
 
-/** The two halves of the mark, for use inside any <svg> with its box. `id`
- *  keeps the colours of two marks on one page apart. */
-export function MarkHalves({ id }: { id: string }) {
+/** One half of the mark, for use inside any <svg> with its box. `id` keeps its
+ *  colours apart from every other gradient on the page. */
+export function MarkHalf({ half: { path, from, to }, id }: { half: typeof NIGHT; id: string }) {
   return (
     <>
       <defs>
-        {[NIGHT, DAWN].map(({ from, to }, index) => (
-          <linearGradient key={from} id={`${id}${index}`} gradientUnits="userSpaceOnUse" x1="32" y1="4" x2="32" y2="60">
-            <stop stopColor={from} />
-            <stop offset="1" stopColor={to} />
-          </linearGradient>
-        ))}
+        <linearGradient id={id} gradientUnits="userSpaceOnUse" x1="32" y1="4" x2="32" y2="60">
+          <stop stopColor={from} />
+          <stop offset="1" stopColor={to} />
+        </linearGradient>
       </defs>
-      <path d={NIGHT.path} fill={`url(#${id}0)`} />
-      <path d={DAWN.path} fill={`url(#${id}1)`} />
+      <path d={path} fill={`url(#${id})`} />
     </>
   );
 }
@@ -27,7 +24,8 @@ export function Logo({ className = "h-8 w-8" }: { className?: string }) {
   const id = useId();
   return (
     <svg viewBox={MARK_BOX} className={className} aria-hidden="true">
-      <MarkHalves id={id} />
+      <MarkHalf half={NIGHT} id={`${id}night`} />
+      <MarkHalf half={DAWN} id={`${id}dawn`} />
     </svg>
   );
 }

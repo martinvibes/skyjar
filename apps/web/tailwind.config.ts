@@ -4,9 +4,11 @@ import type { Config } from "tailwindcss";
 
 // "Cinematic darkroom" design system: paper type on a near-black stage, with
 // colour reserved for meaning. Each signal hue below has one job, and each
-// screen of the app has a hue of its own (lib/places.ts). Shape is binary:
-// pill (999px) for buttons and tags, sharp (0px) for cards, inputs, and
-// panels. Depth is tonal contrast; glow marks live signals only.
+// screen of the app has a hue of its own (lib/places.ts).
+//
+// Two families of shape. The landing page and the docs are set in sharp panels.
+// In the app, whatever you act on or whatever floats is round (sheets, fields,
+// buttons, toasts), and facts sit on the page itself, between hairlines.
 const config: Config = {
   content: [
     "./app/**/*.{ts,tsx}",
@@ -16,13 +18,15 @@ const config: Config = {
   theme: {
     extend: {
       // Wide enough for the list of screens to sit in a column beside them.
-      screens: { seated: "1440px" },
+      screens: { seated: "1024px" },
       colors: {
         paper: "#FFFFFF",
         ink: "#000000",
         carbon: "#0C0C0E",
         // Raised surfaces on carbon: table heads, inputs, the receipt card.
         coal: "#141417",
+        // What floats above the page: sheets, menus, toasts.
+        slate: "#121216",
         // Greys, lightest first. Each holds AA contrast on ink at its size.
         smoke: "#C4C4CA",
         pewter: "#A3A3AA",
@@ -41,28 +45,23 @@ const config: Config = {
         mono: ["ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
       },
       borderRadius: {
-        // Binary radius only: sharp panels, pill controls.
         none: "0px",
+        field: "16px",
+        sheet: "28px",
         pill: "999px",
       },
+      transitionTimingFunction: {
+        // Fast out of the gate, soft on arrival. For anything that moves because someone pressed something.
+        glide: "cubic-bezier(0.22, 1, 0.36, 1)",
+      },
       keyframes: {
-        // Slow "mercury flow" ambient drift for the marketing hero render only.
-        "mercury-drift": {
-          "0%, 100%": { transform: "scale(1.14) translate3d(0, 0, 0)" },
-          "33%": { transform: "scale(1.2) translate3d(2.5%, -2%, 0)" },
-          "66%": { transform: "scale(1.18) translate3d(-2%, 1.5%, 0)" },
-        },
-        // Drifting specular highlight for the frosted "liquid glass" sheen.
-        "glass-sheen": {
-          "0%, 100%": { transform: "translate3d(0, 0, 0)", opacity: "0.55" },
-          "50%": { transform: "translate3d(5%, 4%, 0)", opacity: "1" },
-        },
-        "spin-slow": { to: { transform: "rotate(360deg)" } },
+        // New content taking the place of old.
+        appear: { from: { opacity: "0", transform: "translateY(6px)" } },
+        pop: { from: { opacity: "0", transform: "scale(0.6)" } },
       },
       animation: {
-        "mercury-drift": "mercury-drift 20s ease-in-out infinite",
-        "glass-sheen": "glass-sheen 14s ease-in-out infinite",
-        "spin-slow": "spin-slow 18s linear infinite",
+        appear: "appear 280ms cubic-bezier(0.22, 1, 0.36, 1) backwards",
+        pop: "pop 320ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards",
       },
     },
   },
