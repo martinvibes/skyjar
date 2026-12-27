@@ -90,7 +90,8 @@ stellar contract fetch --network testnet --out-file live.wasm \\
 shasum -a 256 live.wasm contracts/target/official/skyjar.wasm`}</pre>
         <p>
           The container has fixed versions of Rust and the Stellar CLI. A build outside of it does the same thing, but the compiler can put the functions
-          in another order on another kind of computer, and then the hashes differ.
+          in another order on another kind of computer, and then the hashes differ. GitHub builds the contract too, and signs what came out, so without
+          building anything you can run <code>gh attestation verify live.wasm --repo martinvibes/skyjar</code>.
         </p>
 
         <h2>Money out</h2>

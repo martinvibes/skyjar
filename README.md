@@ -117,10 +117,24 @@ lists what can be changed.
 | The API and the SDK: 108 tests, with crashes and lying servers among them | `npm test` |
 | The Lightning service | `npm run test:lightning` |
 | Every promise in the table above, with real transactions and new wallets | `npm run e2e -- https://api-production-fad32692.up.railway.app` |
-| That the contract on testnet is the one in this repository | [Build it in the container](contracts/Dockerfile) and compare the hash with [`testnet.json`](packages/sdk/deployments/testnet.json) |
+| That the contract on testnet is the one in this repository | See below |
 
 In your own Docker copy, the promises are checked with
-`docker compose exec api npm run e2e`.
+`docker compose exec api npm run e2e`. All the tests that need no network also run
+[on GitHub](https://github.com/martinvibes/skyjar/actions) after every change.
+
+GitHub also [builds the contract](.github/workflows/contract.yml) and signs a
+statement that ties the result to this repository. This takes the code that runs on
+Stellar and checks it against that statement:
+
+```bash
+stellar contract fetch --network testnet --out-file live.wasm \
+  --id CCXCGYWQFBIKY72ERKH36CMBXNIL5OEURP7TS52QX6JOHRNHNTOR5AEY
+gh attestation verify live.wasm --repo martinvibes/skyjar
+```
+
+To build it yourself instead, use [the container](contracts/Dockerfile) and compare the
+hash with the one in [testnet.json](packages/sdk/deployments/testnet.json).
 
 [docs/THREATS.md](docs/THREATS.md) goes through the attacks we thought of, with the
 test for each. It also lists the ones that nothing stops, and the serious holes we
