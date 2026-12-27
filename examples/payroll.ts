@@ -10,7 +10,7 @@
 import { Keypair } from "@stellar/stellar-sdk";
 import { keypairSigner, Skyjar, TESTNET } from "@skyjar/sdk";
 
-const { SKYJAR_SECRET: secret, SKYJAR_API_URL: apiUrl = "https://skyjar.vercy.fun" } = process.env;
+const { SKYJAR_SECRET: secret, SKYJAR_API_URL: apiUrl = "https://api-production-fad32692.up.railway.app" } = process.env;
 const people = process.argv.slice(2).map((entry) => entry.split("=") as [to: string, usdc: string]);
 if (!people.length || people.some(({ length }) => length !== 2)) {
   console.error("Say who gets how much: npx tsx examples/payroll.ts shop=2.50 ada@wallet.example=40");

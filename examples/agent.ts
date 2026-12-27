@@ -11,7 +11,7 @@
 import { Keypair } from "@stellar/stellar-sdk";
 import { AgentWallet, keypairSigner, Skyjar, TESTNET } from "@skyjar/sdk";
 
-const apiUrl = process.argv[2] ?? "https://skyjar.vercy.fun";
+const apiUrl = process.argv[2] ?? "https://api-production-fad32692.up.railway.app";
 const signer = keypairSigner(Keypair.random(), TESTNET.networkPassphrase);
 const skyjar = new Skyjar({ apiUrl, signer });
 await skyjar.openWallet();
