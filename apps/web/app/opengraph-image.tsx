@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { ImageResponse } from "next/og";
-import { MARK_PATH } from "@/lib/mark";
+import { MARK_IMAGE } from "@/lib/mark";
 
 export const alt = "Skyjar: pay anyone on Lightning, get paid in dollars";
 export const size = { width: 1200, height: 630 };
@@ -13,29 +13,23 @@ export default function OpenGraphImage() {
       <div
         style={{
           display: "flex",
-          flexDirection: "column",
-          justifyContent: "space-between",
           width: "100%",
           height: "100%",
-          padding: "72px 88px",
+          alignItems: "center",
+          justifyContent: "space-between",
+          padding: "0 64px 0 88px",
           background: "#000000",
           color: "#FFFFFF",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 28 }}>
-          <svg width="120" height="120" viewBox="0 0 24 24">
-            <path d={MARK_PATH} fill="#FFFFFF" />
-          </svg>
-          <span style={{ fontSize: 132, fontWeight: 600, letterSpacing: -4 }}>skyjar</span>
-        </div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-          <span style={{ fontSize: 56, fontWeight: 300, letterSpacing: -1 }}>
-            Pay anyone on Lightning. Get paid in dollars.
-          </span>
-          <span style={{ fontSize: 24, letterSpacing: 6, color: "#6D6D6D", textTransform: "uppercase" }}>
-            Stellar USDC and Bitcoin Lightning, no custodian
+        <div style={{ display: "flex", flexDirection: "column", gap: 28 }}>
+          <span style={{ fontSize: 124, fontWeight: 600, letterSpacing: -5 }}>skyjar</span>
+          <span style={{ display: "flex", flexDirection: "column", fontSize: 46, lineHeight: 1.3, letterSpacing: -1, color: "#C4C4CA" }}>
+            <span>Pay anyone on Lightning.</span>
+            <span>Get paid in dollars.</span>
           </span>
         </div>
+        <img src={MARK_IMAGE} width={500} height={500} alt="" />
       </div>
     ),
     size,
