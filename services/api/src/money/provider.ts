@@ -1,4 +1,4 @@
-import { calls, joinMessage, StellarError, termsHash, type ProviderRecord } from "@skyjar/sdk";
+import { calls, joinMessage, openAccount, StellarError, termsHash, type ProviderRecord } from "@skyjar/sdk";
 import { Operation } from "@stellar/stellar-sdk";
 import type { Config } from "../config";
 import { unavailable } from "../errors";
@@ -108,7 +108,7 @@ export class Provider {
 
   private async openAccounts(): Promise<void> {
     const { chain, wallets } = this;
-    if (!(await wallets.exists(chain.address))) await chain.server.fundAddress(chain.address);
+    if (!(await wallets.exists(chain.address))) await openAccount(chain.server, chain.address);
 
     const keys = [...chain.channels.keys, ...wallets.channels.keys].map((key) => key.publicKey());
     const known = await Promise.all(keys.map((key) => wallets.exists(key)));

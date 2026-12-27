@@ -1,7 +1,7 @@
 import { Keypair, rpc, TransactionBuilder } from "@stellar/stellar-sdk";
 import { toOperation, type Call } from "./calls";
 import type { Deployment } from "./deployment";
-import { stellarServer } from "./stellar";
+import { openAccount, stellarServer } from "./stellar";
 import { simulate, submit, type Submitted } from "./submit";
 
 /**
@@ -20,7 +20,7 @@ export class Courier {
   static async hire(deployment: Deployment): Promise<Courier> {
     const server = stellarServer(deployment.rpcUrl);
     const key = Keypair.random();
-    await server.fundAddress(key.publicKey());
+    await openAccount(server, key.publicKey());
     return new Courier(deployment, server, key);
   }
 
