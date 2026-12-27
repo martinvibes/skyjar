@@ -17,5 +17,6 @@ It includes or is derived from the following third-party work:
   https://github.com/guha-rahul/sidereal-hedera
 
 The files taken from Pari have been modified for Skyjar: copy, branding,
-routes, navigation and data have changed. Files under components/screens,
-components/session and lib/session were written for Skyjar.
+routes, navigation and data have changed. The mark and the files under
+components/{flows,money,screens,session,shell,ui} and lib/session were written
+for Skyjar.

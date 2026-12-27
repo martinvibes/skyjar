@@ -2,90 +2,62 @@
 
 "use client";
 
-import Link from "next/link";
-import { Steps } from "@/components/app/Steps";
-import { Empty, PageHeader, Panel, TableScroll, Tag } from "@/components/app/ui";
+import { Tag } from "@/components/Tag";
+import { Button, ButtonLink } from "@/components/ui/Button";
+import { Empty, Facts, Loading, PageHeader, Section } from "@/components/ui/Page";
 import { hueOf } from "@/lib/places";
 import { visitor } from "@/lib/skyjar";
 import { useLive } from "@/lib/useLive";
 
 const load = () => visitor.cashOut();
 
+const PLAN = [
+  { title: "You say how much, and where to", note: "The price shows what arrives, in your own money." },
+  { title: "A contract holds your dollars", note: "With a bond from the provider next to them." },
+  { title: "The provider pays you through Paycrest", note: "Paycrest does not take USDC on Stellar yet, so the provider spends dollars it has on a network Paycrest does take." },
+  { title: "The provider is paid", note: "Or you get your dollars back, if the payout fails." },
+];
+
 export function CashOutScreen() {
-  const { data, problem } = useLive(load, 300_000);
+  const { data, problem, reload } = useLive(load, 300_000);
   return (
-    <div className="space-y-12">
-      <PageHeader
-        kicker="In the works"
-        title="Cash out"
-        hue={hueOf("cash-out")}
-        lede="Dollars from your Skyjar wallet, as naira, shillings or cedis in your bank or mobile money. The plan is to run it on Paycrest, a network that already pays out in these places. It does not work yet."
-      />
-
-      <div className="grid gap-6 lg:grid-cols-12">
-        <Panel title="Where it will pay out" note="The places Paycrest already reaches." aside={<Tag tone="wait">In the works</Tag>} className="lg:col-span-7">
+    <div className="space-y-14">
+      <PageHeader title="Cash out" hue={hueOf("cash-out")} lede="Your dollars as naira, shillings or cedis, in a bank account or on a phone. We are building it on Paycrest. It does not work yet.">
+        <Tag tone="wait">In the works</Tag>
+      </PageHeader>
+      <div className="grid gap-14 lg:grid-cols-12">
+        <Section title="Where it will pay out" note="The places Paycrest already reaches." className="lg:col-span-7">
           {data ? (
-            <TableScroll>
-              <table className="table-data">
-                <thead>
-                  <tr>
-                    <th>Country</th>
-                    <th>Money</th>
-                    <th>How it arrives</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.corridors.map(({ currency, country, methods }) => (
-                    <tr key={currency}>
-                      <td>{country}</td>
-                      <td>
-                        <span className="text-smoke">{currency}</span>
-                      </td>
-                      <td>
-                        <span className="text-smoke">{methods.join(", ")}</span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TableScroll>
+            <Facts rows={data.corridors.map(({ currency, country, methods }) => ({ label: country, value: <span className="font-normal text-pewter">{`${currency}, ${methods.join(" or ")}`}</span> }))} />
           ) : problem ? (
-            <Empty>{problem}</Empty>
+            <Empty icon="alert" title="The list could not be loaded" note={problem}>
+              <Button look="soft" size="sm" onClick={() => void reload()}>
+                Try again
+              </Button>
+            </Empty>
           ) : (
-            <span className="skeleton h-64 w-full" />
+            <Loading rows={5} />
           )}
-        </Panel>
-
-        <Panel
-          title="How it will work"
-          note="Paycrest does not take USDC on Stellar yet. A Skyjar provider can close that gap."
-          className="lg:col-span-5"
-        >
-          <Steps
-            narrow
-            steps={[
-              { title: "You say how much, and where to", note: "The price shows what arrives in your own money." },
-              { title: "The contract holds your dollars", note: "With a bond from the provider next to them." },
-              {
-                title: "The provider pays you through Paycrest",
-                note: "It spends dollars it already has on a network Paycrest works with, and Paycrest sends the local money.",
-              },
-              { title: "The provider is paid", note: "Or you get your dollars back, if the payout fails or the provider goes quiet." },
-            ]}
-          />
-        </Panel>
+        </Section>
+        <Section title="How it will work" className="lg:col-span-5">
+          <ol className="space-y-6 pt-3">
+            {PLAN.map(({ title, note }, index) => (
+              <li key={title} className="flex gap-4">
+                <span aria-hidden className="grid h-7 w-7 shrink-0 place-items-center rounded-pill bg-white/[0.08] text-[14px] font-medium tabular-nums text-smoke">
+                  {index + 1}
+                </span>
+                <span>
+                  <span className="block text-[16px] font-medium leading-7">{title}</span>
+                  <span className="mt-0.5 block text-[14.5px] leading-[22px] text-ash">{note}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+          <ButtonLink look="soft" size="sm" href="/airtime" className="mt-8">
+            Until then, top up a phone
+          </ButtonLink>
+        </Section>
       </div>
-
-      <Panel title="Until then" note="Nothing on this page moves money. These do, today.">
-        <div className="flex flex-wrap gap-3">
-          <Link href="/send" className="btn-ghost">
-            Send to any Lightning wallet
-          </Link>
-          <Link href="/airtime" className="btn-ghost">
-            Top up a phone
-          </Link>
-        </div>
-      </Panel>
     </div>
   );
 }

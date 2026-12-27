@@ -2,144 +2,79 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
-import { isFinal } from "@skyjar/sdk";
-import { AskForm } from "@/components/app/AskForm";
-import { CopyButton } from "@/components/app/CopyId";
-import { Qr } from "@/components/app/Qr";
-import { Field, PageHeader, Panel, Tag } from "@/components/app/ui";
-import { CheatDrill } from "@/components/payment/CheatDrill";
-import { History, useActivity } from "@/components/payment/History";
-import { InvoiceCard } from "@/components/payment/InvoiceCard";
-import { useInvoice } from "@/components/payment/useInvoice";
-import { Members } from "@/components/session/Members";
-import { NameForm } from "@/components/session/NameForm";
-import { useSession, type Member } from "@/components/session/SessionProvider";
+import { useEffect, useRef } from "react";
+import { Logo } from "@/components/Logo";
+import { useFlows, useGate } from "@/components/flows/FlowsProvider";
+import { History } from "@/components/money/History";
+import { useSession } from "@/components/session/SessionProvider";
+import { Button } from "@/components/ui/Button";
+import { CopyButton } from "@/components/ui/Copy";
+import { Card, PageHeader, RowButton, Section } from "@/components/ui/Page";
+import { Qr } from "@/components/ui/Qr";
 import { addressCode } from "@/lib/lnurl";
 import { hueOf } from "@/lib/places";
-import { useStatus } from "@/lib/useStatus";
-import { wordFor } from "@/lib/words";
+import type { Transfer } from "@/lib/words";
 
 export function ReceiveScreen() {
+  const gate = useGate();
+  const { open } = useFlows();
+  useCheatLink();
   return (
-    <div className="space-y-12">
-      <PageHeader
-        kicker="Money in"
-        title="Receive"
-        hue={hueOf("receive")}
-        lede="Anyone with a Lightning wallet can pay you. They send bitcoin, you get dollars, and you do not have to be online."
-      />
-      <Members>{(member) => <Desk member={member} />}</Members>
+    <div className="space-y-14">
+      <PageHeader title="Receive" hue={hueOf("receive")} lede="Anyone with a Lightning wallet can pay you. They send bitcoin, you get dollars, and you do not have to be online." />
+      <div className="grid gap-12 lg:grid-cols-12 lg:gap-14">
+        <Card className="grid content-center text-center lg:col-span-6">
+          <Address />
+        </Card>
+        <Section title="Or be more exact" className="lg:col-span-6">
+          <RowButton icon="in" hue={hueOf("receive")} title="Ask for an amount" note="An invoice for one payment, good for 15 minutes." onClick={() => gate(() => open("ask"))} />
+          <RowButton icon="link" hue={hueOf("links")} title="Make a link" note="A bill you can send in a chat." onClick={() => gate(() => open("link"))} />
+          <RowButton icon="person" hue={hueOf("wallet")} title="Change your name" note="It is the first half of your address." onClick={() => gate(() => open("rename"))} />
+          <RowButton icon="alert" hue={hueOf("cash-out")} title="Catch a provider that steals" note="It keeps a payment that was yours. A receipt makes the contract take it back." onClick={() => gate(() => open("cheat"))} />
+        </Section>
+      </div>
+      <History title="Received" keep={isReceived} empty={{ icon: "in", title: "Nothing received yet", note: "Give someone your address, or ask for an amount and pay it with the test wallet." }} />
     </div>
   );
 }
 
-function Desk({ member }: { member: Member }) {
-  const activity = useActivity(member);
+const isReceived = (transfer: Transfer, address: string) => transfer.type === "incoming" || transfer.payer !== address;
+
+function Address() {
+  const { member } = useSession();
+  const { open } = useFlows();
+  if (!member) {
+    return (
+      <>
+        <Logo className="mx-auto h-20 w-20" />
+        <p className="mt-4 text-[21px] font-semibold tracking-tight">An address of your own</p>
+        <p className="mx-auto mt-2 max-w-[19rem] text-[15.5px] leading-[23px] text-pewter">It works like an email address, for any amount, as often as people like.</p>
+        <Button className="mx-auto mt-6" onClick={() => open("signIn")}>
+          Sign in to get it
+        </Button>
+      </>
+    );
+  }
+  const { lightningAddress } = member.account;
   return (
     <>
-      <div className="grid gap-6 lg:grid-cols-12">
-        <Address member={member} />
-        <Ask member={member} onPaid={() => void activity.reload()} />
-      </div>
-      <CheatDrill member={member} onDone={() => void activity.reload()} />
-      <History
-        title="Received"
-        activity={activity}
-        address={member.account.address}
-        keep={(record) => record.type === "incoming" || record.payer !== member.account.address}
-        empty="Nothing received yet."
-      />
+      <Qr marked text={addressCode(lightningAddress)} label={`Lightning address ${lightningAddress}`} />
+      <p className="mt-5 break-all text-[18px] font-medium">{lightningAddress}</p>
+      <p className="mt-1 text-[15px] text-pewter">Any amount, as often as people like.</p>
+      <CopyButton text={lightningAddress} label="Copy the address" look="solid" className="mx-auto mt-6 w-full max-w-[300px]" />
     </>
   );
 }
 
-function Address({ member }: { member: Member }) {
-  const { lightningAddress } = member.account;
-  return (
-    <Panel title="Your Lightning address" note="Works like an email address, for any amount, as often as people like." className="lg:col-span-5">
-      <div className="panel-subtle flex items-center justify-between gap-4 px-4 py-3">
-        <span className="min-w-0 break-all font-mono text-[15px] text-paper">{lightningAddress}</span>
-        <CopyButton text={lightningAddress} />
-      </div>
-      <Qr text={addressCode(lightningAddress)} label={`Lightning address ${lightningAddress}`} />
-      <NameForm member={member} />
-    </Panel>
-  );
-}
-
-const LOCKED =
-  "The provider first locks your dollars in the contract, which takes a few seconds. What sets them free is the receipt that the payer gets for their bitcoin, so the provider cannot have the one and keep the other.";
-const INSTANT =
-  "Ready at once. The provider sends your dollars while the payer's bitcoin is still on hold. If it ever kept the bitcoin, the contract would pay you from the provider's deposit. Links and your Lightning address work like this.";
-
-/** Ask for one payment of a set amount. */
-function Ask({ member, onPaid }: { member: Member; onPaid: () => void }) {
-  const { refresh } = useSession();
-  const status = useStatus().data;
-  const [invoice, setInvoice] = useInvoice(member.skyjar);
-  const [usdc, setUsdc] = useState("5");
-  const [note, setNote] = useState("");
-  const [locked, setLocked] = useState(true);
-  const over = invoice !== null && isFinal(invoice);
-
+/** `#cheat` leads straight to the theft. */
+function useCheatLink() {
+  const { status } = useSession();
+  const { open } = useFlows();
+  const gate = useGate();
+  const followed = useRef(false);
   useEffect(() => {
-    if (!over) return;
-    void refresh();
-    onPaid();
-    // Once, when it is over. `onPaid` is a new function on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [over, refresh]);
-
-  if (invoice) {
-    const word = wordFor(invoice);
-    return (
-      <Panel
-        title={invoice.note || "Ask for an amount"}
-        note={
-          invoice.lock
-            ? "The contract holds your dollars already. The payer's receipt is what sets them free."
-            : "Whoever pays this gets a receipt. You get the dollars first."
-        }
-        aside={<Tag tone={word.tone}>{word.text}</Tag>}
-        className="lg:col-span-7"
-      >
-        <InvoiceCard skyjar={member.skyjar} invoice={invoice} status={status}>
-          <button type="button" className="btn-ghost" onClick={() => setInvoice(null)}>
-            {over ? "Ask again" : "Ask for something else"}
-          </button>
-        </InvoiceCard>
-      </Panel>
-    );
-  }
-
-  return (
-    <Panel title="Ask for an amount" note="Makes an invoice for one payment. It is good for 15 minutes." className="lg:col-span-7">
-      <AskForm
-        label="Make the invoice"
-        disabled={!usdc.trim()}
-        ask={async () => setInvoice(await member.skyjar.receive({ usdc: usdc.trim(), note: note.trim() || undefined, locked }))}
-      >
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="You get (USDC)">
-            <input value={usdc} onChange={(event) => setUsdc(event.target.value)} inputMode="decimal" className="field" required />
-          </Field>
-          <Field label="What it is for (optional)">
-            <input value={note} onChange={(event) => setNote(event.target.value)} maxLength={140} placeholder="Lunch" className="field" />
-          </Field>
-        </div>
-        <div className="space-y-4">
-          <div role="group" aria-label="How the dollars are kept safe" className="flex flex-wrap gap-2">
-            <button type="button" className="btn-ghost" aria-pressed={locked} onClick={() => setLocked(true)}>
-              Lock it first
-            </button>
-            <button type="button" className="btn-ghost" aria-pressed={!locked} onClick={() => setLocked(false)}>
-              Right away
-            </button>
-          </div>
-          <p className="text-[15px] leading-relaxed text-smoke">{locked ? LOCKED : INSTANT}</p>
-        </div>
-      </AskForm>
-    </Panel>
-  );
+    if (followed.current || (status !== "in" && status !== "out") || window.location.hash !== "#cheat") return;
+    followed.current = true;
+    gate(() => open("cheat"));
+  }, [status, gate, open]);
 }

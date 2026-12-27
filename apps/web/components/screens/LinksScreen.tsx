@@ -2,138 +2,85 @@
 
 "use client";
 
-import { useCallback, useState } from "react";
+import { useMemo } from "react";
 import type { OwnPayLink } from "@skyjar/sdk";
-import { ActionButton } from "@/components/app/ActionButton";
-import { AskForm } from "@/components/app/AskForm";
-import { CopyButton } from "@/components/app/CopyId";
-import { Empty, Explore, Field, PageHeader, Panel, TableScroll, Tag } from "@/components/app/ui";
-import { Members } from "@/components/session/Members";
-import type { Member } from "@/components/session/SessionProvider";
+import { Tag } from "@/components/Tag";
+import { useFlows, useGate } from "@/components/flows/FlowsProvider";
+import { useSession } from "@/components/session/SessionProvider";
+import { Button } from "@/components/ui/Button";
+import { Icon } from "@/components/ui/Icon";
+import { Empty, Loading, PageHeader, RowButton } from "@/components/ui/Page";
 import { ago, usdc } from "@/lib/format";
 import { hueOf } from "@/lib/places";
-import { useLive } from "@/lib/useLive";
+import { useLive, type Live } from "@/lib/useLive";
 
-const REFRESH_MS = 10_000;
+const REFRESH_MS = 8_000;
 
 export function LinksScreen() {
+  const { member } = useSession();
+  const { open } = useFlows();
+  const gate = useGate();
+  const skyjar = member?.skyjar;
+  const links = useLive(
+    useMemo(() => (skyjar ? () => skyjar.links() : null), [skyjar]),
+    REFRESH_MS,
+  );
+  const make = () => gate(() => open("link", { onChange: () => void links.reload() }));
+
   return (
     <div className="space-y-12">
-      <PageHeader
-        kicker="Money in"
-        title="Links"
-        hue={hueOf("links")}
-        lede="A bill you can send in a chat. Whoever opens it pays from any Lightning wallet, with nothing to install and no account."
-      />
-      <Members>{(member) => <Desk member={member} />}</Members>
+      <PageHeader title="Links" hue={hueOf("links")} lede="A bill you can send in a chat. Whoever opens it pays from any Lightning wallet, with no account and nothing to install.">
+        <Button onClick={make}>
+          <Icon name="plus" />
+          New link
+        </Button>
+      </PageHeader>
+      {member ? (
+        <List links={links} />
+      ) : (
+        <Empty icon="link" title="Your links will be here" note="Each one keeps count of what it brings in." />
+      )}
     </div>
   );
 }
 
-function Desk({ member: { skyjar } }: { member: Member }) {
-  const links = useLive(
-    useCallback(() => skyjar.links(), [skyjar]),
-    REFRESH_MS,
-  );
-  const [made, setMade] = useState<OwnPayLink | null>(null);
-  const [title, setTitle] = useState("");
-  const [amount, setAmount] = useState("");
-  const [once, setOnce] = useState(false);
-
-  async function make() {
-    setMade(await skyjar.createLink({ title: title.trim(), usdc: amount.trim() || undefined, once }));
-    setTitle("");
-    setAmount("");
-    await links.reload();
+function List({ links: { data, problem, reload } }: { links: Live<OwnPayLink[]> }) {
+  const { open } = useFlows();
+  if (data === null) {
+    if (!problem) return <Loading />;
+    return (
+      <Empty icon="alert" title="Your links could not be loaded" note={problem}>
+        <Button look="soft" size="sm" onClick={() => void reload()}>
+          Try again
+        </Button>
+      </Empty>
+    );
   }
-
+  if (data.length === 0) return <Empty icon="link" title="No links yet" note="Make one for a job, a table or a cause. It keeps count of what it brings in." />;
   return (
-    <div className="grid gap-6 lg:grid-cols-12">
-      <Panel title="Make a link" note="Leave the amount out to let people choose, for tips or donations." className="lg:col-span-5">
-        <AskForm label="Make the link" disabled={!title.trim()} ask={make}>
-          <Field label="What it is for">
-            <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={80} placeholder="Logo design" className="field" required />
-          </Field>
-          <Field label="Amount in USDC (optional)">
-            <input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" placeholder="Up to them" className="field" />
-          </Field>
-          <label className="flex items-center gap-3 text-[15px] text-smoke">
-            <input type="checkbox" checked={once} onChange={(event) => setOnce(event.target.checked)} className="h-4 w-4 accent-paper" />
-            Close it after one payment
-          </label>
-        </AskForm>
-        {made ? (
-          <div className="space-y-3 border-t border-white/10 pt-6">
-            <p className="label-data">{made.title} is ready</p>
-            <div className="panel-subtle flex items-center justify-between gap-4 px-4 py-3">
-              <span className="min-w-0 break-all font-mono text-[13px] text-paper">{made.url}</span>
-              <CopyButton text={made.url} />
-            </div>
-            <p className="text-[13px] text-ash">
-              Send it to anyone, or <Explore href={made.url}>open it yourself</Explore>.
-            </p>
-          </div>
-        ) : null}
-      </Panel>
+    <ul>
+      {data.map((link) => (
+        <li key={link.id} className="animate-appear">
+          <RowButton
+            icon={link.open ? "link" : "check"}
+            hue={link.open ? hueOf("links") : undefined}
+            title={link.title}
+            note={`${link.usdc ? `${usdc(link.usdc)} USDC` : "Any amount"}, made ${ago(link.createdAt)}`}
+            aside={<Takings link={link} />}
+            onClick={() => open("link", { link, onChange: () => void reload() })}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}
 
-      <Panel title="Your links" className="lg:col-span-7">
-        {links.problem && !links.data ? (
-          <Empty>{links.problem}</Empty>
-        ) : links.data === null ? (
-          <span className="skeleton h-16 w-full" />
-        ) : links.data.length === 0 ? (
-          <Empty>No links yet. Make one, and what it brings in is counted here.</Empty>
-        ) : (
-          <TableScroll>
-            <table className="table-data">
-              <thead>
-                <tr>
-                  <th>For</th>
-                  <th className="text-right">Asks</th>
-                  <th className="text-right">Brought in</th>
-                  <th>Status</th>
-                  <th className="text-right">Link</th>
-                </tr>
-              </thead>
-              <tbody>
-                {links.data.map((link) => (
-                  <tr key={link.id}>
-                    <td>
-                      <a href={link.url} target="_blank" rel="noreferrer" className="block max-w-[14rem] truncate hover:underline">
-                        {link.title}
-                      </a>
-                      <span className="mt-1 block text-xs font-normal text-ash">{ago(link.createdAt)}</span>
-                    </td>
-                    <td className="text-right">{link.usdc ? usdc(link.usdc) : <span className="text-ash">Any</span>}</td>
-                    <td className="text-right">
-                      {usdc(link.total)}
-                      <span className="mt-1 block text-xs font-normal text-ash">{link.payments === 1 ? "1 payment" : `${link.payments} payments`}</span>
-                    </td>
-                    <td>{link.open ? <Tag tone="ok">Open</Tag> : <Tag>{link.once && link.payments > 0 ? "Paid" : "Closed"}</Tag>}</td>
-                    <td>
-                      <div className="flex items-center justify-end gap-4">
-                        <CopyButton text={link.url} />
-                        {link.open ? (
-                          <ActionButton
-                            label="Close"
-                            title={`Close “${link.title}”`}
-                            variant="ghost"
-                            action={async () => {
-                              await skyjar.closeLink(link.id);
-                              await links.reload();
-                              return { ok: true, message: "Nobody can pay on it any more." };
-                            }}
-                          />
-                        ) : null}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableScroll>
-        )}
-      </Panel>
-    </div>
+function Takings({ link }: { link: OwnPayLink }) {
+  if (!link.open && link.payments === 0) return <Tag>Closed</Tag>;
+  return (
+    <span className="shrink-0 text-right tabular-nums">
+      <span className={`block text-[16px] font-medium ${link.payments > 0 ? "text-mint" : "text-ash"}`}>{usdc(link.total)}</span>
+      <span className="block text-[14px] text-ash">{link.payments === 0 ? "Not paid yet" : link.payments === 1 ? "1 payment" : `${link.payments} payments`}</span>
+    </span>
   );
 }

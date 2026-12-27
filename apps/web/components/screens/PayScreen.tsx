@@ -4,20 +4,25 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
-import { isFinal, type PayLink } from "@skyjar/sdk";
-import { ActionButton } from "@/components/app/ActionButton";
-import { AskForm } from "@/components/app/AskForm";
-import { Steps } from "@/components/app/Steps";
-import { Empty, Field, Figure, PageHeader, Panel, Tag } from "@/components/app/ui";
-import { InvoiceCard } from "@/components/payment/InvoiceCard";
-import { useInvoice } from "@/components/payment/useInvoice";
-import type { Action } from "@/lib/action";
+import type { Incoming, PayLink } from "@skyjar/sdk";
+import { InvoiceCode } from "@/components/money/InvoiceCode";
+import { TransferView } from "@/components/money/TransferView";
+import { useInvoice } from "@/components/money/useInvoice";
+import { Alert } from "@/components/ui/Alert";
+import { Avatar } from "@/components/ui/Avatar";
+import { Button } from "@/components/ui/Button";
+import { AmountField } from "@/components/ui/Field";
+import { Empty, Loading } from "@/components/ui/Page";
+import { Resize } from "@/components/ui/Resize";
+import { SheetBody, SheetHead } from "@/components/ui/Sheet";
+import { useForm } from "@/components/ui/useForm";
+import { exactAmount, problemWithAmount, tooMuch } from "@/lib/amount";
+import { explain, type Trouble } from "@/lib/explain";
 import { shortAddress, usdc } from "@/lib/format";
-import { hueOf } from "@/lib/places";
 import { visitor } from "@/lib/skyjar";
 import { useLive } from "@/lib/useLive";
 import { useStatus } from "@/lib/useStatus";
-import { wordFor } from "@/lib/words";
+import { hasEnded, storyOfIncoming } from "@/lib/words";
 
 const REFRESH_MS = 15_000;
 
@@ -27,86 +32,100 @@ export function PayScreen({ id }: { id: string }) {
     useCallback(() => visitor.link(id), [id]),
     REFRESH_MS,
   );
-  if (!link) {
-    return problem ? (
-      <div className="space-y-12">
-        <PageHeader title="Pay" hue={hueOf("links")} />
-        <Empty>{problem}</Empty>
-      </div>
-    ) : (
-      <div className="card h-96" aria-busy="true" />
-    );
-  }
+  const [invoice, setInvoice] = useInvoice(visitor);
   return (
-    <div className="space-y-12">
-      <PageHeader kicker={`${nameOf(link)} asks you to pay`} title={link.title} hue={hueOf("links")} />
-      <div className="grid gap-6 lg:grid-cols-12">
-        <Till link={link} />
-        <Panel title="What happens" className="lg:col-span-5">
-          <Steps
-            narrow
-            steps={[
-              { title: "You pay with bitcoin", note: "From any Lightning wallet. No account, nothing to install." },
-              { title: `${nameOf(link)} gets dollars`, note: "Your bitcoin stays on hold until they have them. If they cannot get them, it comes back to you." },
-              { title: "You get a receipt", note: "Your wallet keeps it. It proves that you paid, to anyone." },
-            ]}
-          />
-        </Panel>
-      </div>
+    <div className="relative mx-auto w-full max-w-[440px] rounded-sheet bg-slate shadow-[0_32px_90px_rgba(0,0,0,0.6)] ring-1 ring-inset ring-white/[0.08]">
+      <Resize>
+        <div className="overflow-clip rounded-sheet">
+          {link ? (
+            <div key={invoice ? (invoice.state === "waiting" ? "code" : "story") : "till"} className="animate-appear">
+              <Counter link={link} invoice={invoice} onInvoice={setInvoice} />
+            </div>
+          ) : (
+            <div className="p-6">{problem ? <Empty icon="link" title="There is nothing to pay here" note={problem} /> : <Loading />}</div>
+          )}
+        </div>
+      </Resize>
     </div>
   );
 }
 
-function Till({ link }: { link: PayLink }) {
-  const router = useRouter();
-  const status = useStatus().data;
-  const [invoice, setInvoice] = useInvoice(visitor);
-  const [amount, setAmount] = useState("");
-  const ready = link.usdc !== null || amount.trim() !== "";
-  const bill = () => visitor.linkInvoice(link.id, link.usdc ? undefined : amount.trim());
-
-  const payFromSkyjar: Action = async () => {
-    const { invoice } = await bill();
-    router.push(`/send?to=${invoice}`);
-    return { ok: true, message: "Your wallet has the bill. Look at the price, then pay it." };
-  };
-
-  if (invoice) {
-    const word = wordFor(invoice);
-    const paid = invoice.state === "settled";
+function Counter({ link, invoice, onInvoice }: { link: PayLink; invoice: Incoming | null; onInvoice: (invoice: Incoming | null) => void }) {
+  const name = nameOf(link);
+  if (!invoice) return <Till link={link} onInvoice={onInvoice} />;
+  if (invoice.state === "waiting") {
     return (
-      <Panel title={paid ? "Thank you" : "Scan to pay"} aside={<Tag tone={word.tone}>{paid ? "Paid" : word.text}</Tag>} className="lg:col-span-7">
-        <InvoiceCard skyjar={visitor} invoice={invoice} status={status} receiver={nameOf(link)}>
-          {isFinal(invoice) && link.open && !link.once ? (
-            <button type="button" className="btn-ghost" onClick={() => setInvoice(null)}>
-              Pay again
-            </button>
-          ) : null}
-        </InvoiceCard>
-      </Panel>
+      <>
+        <SheetHead title="Scan to pay" onBack={() => onInvoice(null)} />
+        <SheetBody>
+          <InvoiceCode skyjar={visitor} invoice={invoice} receiver={name} />
+        </SheetBody>
+      </>
     );
   }
+  return (
+    <TransferView transfer={invoice} story={storyOfIncoming(invoice, name)}>
+      {hasEnded(invoice) && link.open && !link.once ? (
+        <Button look="soft" className="w-full" onClick={() => onInvoice(null)}>
+          Pay again
+        </Button>
+      ) : null}
+    </TransferView>
+  );
+}
 
-  if (!link.open) {
-    return (
-      <Panel title="Nothing to pay" className="lg:col-span-7">
-        <Empty>This link is closed, or it was paid already.</Empty>
-      </Panel>
-    );
+type Way = "lightning" | "skyjar";
+
+function Till({ link, onInvoice }: { link: PayLink; onInvoice: (invoice: Incoming) => void }) {
+  const router = useRouter();
+  const { data: status } = useStatus();
+  const [amount, setAmount] = useState("");
+  const [busy, setBusy] = useState<Way | null>(null);
+  const [trouble, setTrouble] = useState<Trouble | null>(null);
+  const limits = { most: status?.maxPayment };
+  const { form, attempt, problem, submit } = useForm({ amount: link.usdc ? null : problemWithAmount(amount, limits) });
+
+  async function bill(way: Way) {
+    setBusy(way);
+    setTrouble(null);
+    try {
+      const invoice = await visitor.linkInvoice(link.id, link.usdc ? undefined : exactAmount(amount));
+      if (way === "skyjar") return router.push(`/send?to=${invoice.invoice}`);
+      onInvoice(invoice);
+    } catch (error) {
+      setTrouble(explain(error, "This cannot be paid right now"));
+      setBusy(null);
+    }
   }
 
   return (
-    <Panel title="Pay" className="lg:col-span-7">
-      {link.usdc ? <Figure label={`${nameOf(link)} gets (USDC)`} value={usdc(link.usdc)} /> : null}
-      <AskForm label="Pay with a Lightning wallet" disabled={!ready} ask={async () => setInvoice(await bill())}>
-        {link.usdc ? null : (
-          <Field label="How much (USDC)">
-            <input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" placeholder="5.00" className="field" required />
-          </Field>
-        )}
-      </AskForm>
-      <ActionButton label="Pay from a Skyjar wallet" variant="ghost" className="w-full py-3" disabled={!ready} action={payFromSkyjar} />
-    </Panel>
+    <SheetBody className="pt-8 text-center">
+      <Avatar address={link.owner.address} name={link.owner.name} className="mx-auto h-16 w-16 text-[25px]" />
+      <p className="mt-4 text-[15.5px] text-pewter">{nameOf(link)} asks you to pay</p>
+      <h1 className="mx-auto mt-1 max-w-[340px] text-[26px] font-semibold leading-[33px] tracking-tight">{link.title}</h1>
+      {link.usdc ? (
+        <p className="pb-3 pt-6 text-[50px] font-medium leading-[56px] tracking-[-0.03em] tabular-nums">
+          {usdc(link.usdc)} <span className="text-[20px] tracking-normal text-ash">USDC</span>
+        </p>
+      ) : null}
+      {link.open ? (
+        <form ref={form} noValidate onSubmit={submit(() => void bill("lightning"))} className="mt-5 space-y-2.5 text-left">
+          {link.usdc ? null : <AmountField label="How much" value={amount} onChange={setAmount} problem={problem("amount") ?? tooMuch(amount, limits)} attempt={attempt} />}
+          {trouble ? <Alert {...trouble} /> : null}
+          <Button type="submit" className="w-full" busy={busy === "lightning"} disabled={busy !== null}>
+            Pay with a Lightning wallet
+          </Button>
+          <Button look="soft" className="w-full" busy={busy === "skyjar"} disabled={busy !== null} onClick={submit(() => void bill("skyjar"))}>
+            Pay from a Skyjar wallet
+          </Button>
+          <p className="mx-auto max-w-[330px] pt-2 text-center text-[13.5px] leading-5 text-ash">
+            {nameOf(link)} gets dollars. Your bitcoin stays on hold until they have them, and your wallet keeps the receipt.
+          </p>
+        </form>
+      ) : (
+        <p className="pb-3 pt-6 text-[15.5px] leading-[23px] text-pewter">This link is closed, or somebody has paid it already. There is nothing left to pay.</p>
+      )}
+    </SheetBody>
   );
 }
 

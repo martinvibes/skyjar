@@ -19,15 +19,15 @@ export default function TryIt() {
       <div className="docs-prose mt-8">
         <h2>1. Get a wallet</h2>
         <p>
-          Open <Link href="/you">You</Link> and sign in. You get your own Stellar account, ready to hold USDC, and a Lightning address such as{" "}
-          <code>ada@{SITE.host}</code>. Then press <strong>Get test dollars</strong> in your <Link href="/wallet">Wallet</Link>.
+          Open the <Link href="/wallet">Wallet</Link> and press <strong>Sign in</strong>. You get a Stellar account of your own with 100 test dollars in
+          it, and a Lightning address such as <code>ada@{SITE.host}</code>. <strong>Test dollars</strong> gets you more.
         </p>
 
         <h2>2. Pay a Lightning invoice</h2>
         <p>
           Open <Link href="/send?to=shop&amount=2">Send</Link>. It is filled in to pay <code>shop</code>, a Lightning wallet we run so that you have
-          someone to pay. Look at the price, then sign. Watch the steps: the contract locks your dollars, the provider pays the invoice, and the
-          receipt it gets for that unlocks the dollars. The steps link to their transactions on Stellar.
+          someone to pay. Press <strong>See the price</strong>, then pay. The contract locks your dollars, the provider pays the invoice, and the
+          receipt it gets for that unlocks the dollars. When it is done you can open the transactions on Stellar.
         </p>
         <p>
           You can also paste an invoice of your own, but only from the same Lightning network as the provider. The{" "}
@@ -43,8 +43,8 @@ export default function TryIt() {
 
         <h2>4. Get paid</h2>
         <p>
-          Open <Link href="/receive">Receive</Link> and ask for an amount. The provider locks your dollars in the contract, and you can open that
-          transaction before anyone has paid. Then press <strong>Pay it with the test wallet</strong>. The dollars are in your wallet a few seconds later. <Link href="/links">Links</Link> does the same with a page you can send to somebody.
+          Open <Link href="/receive">Receive</Link> and press <strong>Ask for an amount</strong>. The provider locks your dollars in the contract
+          before anyone has paid. Then press <strong>Pay it with the test wallet</strong>. The dollars are in your wallet a few seconds later. <Link href="/links">Links</Link> does the same with a page you can send to somebody.
         </p>
 
         <h2>5. Catch a provider that cheats</h2>

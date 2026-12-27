@@ -2,137 +2,185 @@
 
 "use client";
 
-import Link from "next/link";
-import { isFinal, type Incoming, type Payment } from "@skyjar/sdk";
-import { ActionButton } from "@/components/app/ActionButton";
-import { Steps, type Step } from "@/components/app/Steps";
-import { PageHeader, Panel, Stats, Tag } from "@/components/app/ui";
-import { AccountStrip } from "@/components/session/AccountStrip";
-import { Members } from "@/components/session/Members";
+import { useEffect } from "react";
+import { LiveValue } from "@/components/LiveValue";
+import { useFlows, useGate } from "@/components/flows/FlowsProvider";
+import { History } from "@/components/money/History";
+import { useMoney } from "@/components/session/MoneyProvider";
 import { useSession, type Member } from "@/components/session/SessionProvider";
-import { History, useActivity } from "@/components/payment/History";
-import type { Action } from "@/lib/action";
+import { Button, ButtonLink } from "@/components/ui/Button";
+import { CopySign } from "@/components/ui/Copy";
+import { Icon, type IconName } from "@/components/ui/Icon";
+import { Card, Glow, RowButton } from "@/components/ui/Page";
 import { usdcOf } from "@/lib/format";
 import { hueOf } from "@/lib/places";
-import { explore } from "@/lib/skyjar";
-import { movedBy } from "@/lib/words";
+import type { Transfer } from "@/lib/words";
 
 export function WalletScreen() {
+  const { status, member } = useSession();
+  useInvitation();
   return (
-    <div className="space-y-12">
-      <PageHeader
-        kicker="Your money"
-        title="Wallet"
-        hue={hueOf("wallet")}
-        lede="Digital dollars on Stellar that can pay anyone on Lightning, and an address any Lightning wallet can pay you at."
-      />
-      <Members>{(member) => <Desk member={member} />}</Members>
+    <div className="space-y-14">
+      <header className="relative">
+        <Glow hue={hueOf("wallet")} />
+        {member ? <Purse member={member} /> : status === "starting" ? <Looking /> : <Welcome />}
+      </header>
+      <div className="grid gap-12 lg:grid-cols-12 lg:gap-14">
+        <Tour />
+        <History
+          title="Activity"
+          empty={{ icon: "wallet", title: "Nothing here yet", note: "Whatever you send and receive shows up here." }}
+          className="lg:col-span-7 lg:last:first:col-span-12"
+        />
+      </div>
     </div>
   );
 }
 
-function Desk({ member }: { member: Member }) {
-  const activity = useActivity(member);
-  const records = activity.data ?? [];
-  const mine = (record: Payment | Incoming) => record.type === "payment" && record.payer === member.account.address;
-  const done = records.filter(({ state }) => state === "settled" || state === "made_good");
+let invited = false;
 
+/** Someone who has just arrived is asked in once. After that it is up to them. */
+function useInvitation() {
+  const { status } = useSession();
+  const { open } = useFlows();
+  useEffect(() => {
+    if (invited || (status !== "out" && status !== "in")) return;
+    invited = true;
+    if (status === "out") open("signIn");
+  }, [status, open]);
+}
+
+/** What is in the wallet, and the things people do with it. */
+function Purse({ member }: { member: Member }) {
+  const { balance, getTestDollars } = useMoney();
+  const { open } = useFlows();
+  const { lightningAddress } = member.account;
   return (
-    <>
-      <AccountStrip member={member} />
-      <Stats
-        items={[
-          { label: "Balance (USDC)", value: usdcOf(member.balance) },
-          { label: "Received", value: total(done.filter((record) => !mine(record))) },
-          { label: "Sent", value: total(done.filter(mine)) },
-          { label: "On its way", value: String(records.filter((record) => !isFinal(record)).length) },
-        ]}
-      />
-      <Tour member={member} records={records} loaded={activity.data !== null} />
-      <History
-        title="Activity"
-        note="Every payment has a transaction behind it that anyone can look up."
-        activity={activity}
-        address={member.account.address}
-        empty="Nothing yet. Your payments will show up here, in and out."
-      />
-    </>
+    <div className="animate-appear">
+      <h1 className="text-[15.5px] text-pewter">Your balance</h1>
+      <p className="mt-1.5 flex items-baseline gap-3 text-[58px] font-medium leading-none tracking-[-0.045em] tabular-nums sm:text-[80px]">
+        {balance === null ? <span aria-hidden className="skeleton !h-[0.8em] !w-[3em] rounded-field" /> : <LiveValue value={usdcOf(balance)} />}
+        <span className="text-[20px] tracking-normal text-ash sm:text-[24px]">USDC</span>
+      </p>
+      <p className="mt-4 flex items-center gap-1 text-[15.5px] text-pewter">
+        <span className="min-w-0 truncate">{lightningAddress}</span>
+        <CopySign text={lightningAddress} what="your Lightning address" />
+      </p>
+      <div className="mt-8 flex justify-between gap-2 sm:justify-start sm:gap-8">
+        <Act first icon="out" label="Send" onClick={() => open("send")} />
+        <Act icon="in" label="Receive" onClick={() => open("address")} />
+        <Act icon="phone" label="Airtime" onClick={() => open("airtime")} />
+        <Act icon="link" label="New link" onClick={() => open("link")} />
+        <Act icon="plus" label="Test dollars" onClick={getTestDollars} />
+      </div>
+    </div>
   );
 }
 
-function total(records: (Payment | Incoming)[]): string {
-  return usdcOf(records.reduce((sum, record) => sum + movedBy(record), 0n));
+function Act({ icon, label, onClick, first = false }: { icon: IconName; label: string; onClick: () => void; first?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} className="group flex w-[62px] flex-col items-center gap-2.5 text-[13px] font-medium text-smoke transition hover:text-paper sm:w-[76px] sm:text-[14px]">
+      <span
+        className={`grid h-[58px] w-[58px] place-items-center rounded-pill transition duration-200 ease-glide group-active:scale-90 sm:h-16 sm:w-16 ${first ? "bg-paper text-ink group-hover:bg-smoke" : "bg-white/[0.08] text-paper group-hover:bg-white/[0.15]"}`}
+      >
+        <Icon name={icon} className="h-6 w-6" />
+      </span>
+      <span className="whitespace-nowrap">{label}</span>
+    </button>
+  );
 }
 
-/** The whole product in five moves. Each one ticks itself off. */
-function Tour({ member, records, loaded }: { member: Member; records: (Payment | Incoming)[]; loaded: boolean }) {
-  const { refresh } = useSession();
-  const has = (test: (record: Payment | Incoming) => boolean) => records.some(test);
+function Looking() {
+  return (
+    <div aria-busy="true" className="flex flex-col items-start gap-6">
+      <span className="skeleton !h-5 !w-28 rounded-pill" />
+      <span className="skeleton !h-16 !w-72 rounded-field" />
+      <span className="skeleton !h-5 !w-56 rounded-pill" />
+    </div>
+  );
+}
 
-  const getDollars: Action = async (say) => {
-    say("The test faucet is making 100 USDC for you.");
-    const { hash } = await member.skyjar.sandbox.usdc();
-    await refresh();
-    return { ok: true, message: "100 test USDC are in your wallet.", links: [{ label: "Transfer", href: explore.tx(hash) }] };
-  };
+/** For someone without a wallet. */
+function Welcome() {
+  const { open } = useFlows();
+  return (
+    <div className="animate-appear">
+      <h1 className="max-w-[14ch] text-[44px] font-medium leading-[1.04] tracking-[-0.04em] sm:text-[66px]">Dollars that pay anyone on Lightning</h1>
+      <p className="mt-5 max-w-[33rem] text-[17px] leading-[27px] text-pewter">
+        Get a wallet, and a Lightning address of your own. It takes a few seconds, and there are 100 test dollars in it to start with.
+      </p>
+      <div className="mt-8 flex flex-wrap gap-3">
+        <Button onClick={() => open("signIn")}>Sign in</Button>
+        <ButtonLink look="soft" href="/docs">
+          How it works
+        </ButtonLink>
+      </div>
+    </div>
+  );
+}
 
-  const moves = [
+const SHOP = { to: "shop", amount: "2" };
+
+type Move = { icon: IconName; hue: string; title: string; note: string; done: (transfer: Transfer) => boolean; go: () => void };
+
+/** The whole product in four moves. Each one ticks itself off, and with the last one the list goes. */
+function Tour() {
+  const { activity } = useMoney();
+  const { open } = useFlows();
+  const gate = useGate();
+
+  const moves: Move[] = [
     {
-      title: "Get 100 test dollars",
-      note: "Free, and as often as you like until you hold 1,000. They are worth nothing outside this test.",
-      done: (member.balance ?? 0n) > 0n || records.length > 0,
-      action: <ActionButton label="Get test dollars" action={getDollars} />,
-    },
-    {
+      icon: "out",
+      hue: hueOf("send"),
       title: "Pay a shop on Lightning",
-      note: "The shop only takes bitcoin. You pay in dollars, and the receipt proves that it got its money.",
-      done: has((record) => record.type === "payment" && record.kind === "lightning" && record.state === "settled"),
-      action: <Go href="/send?to=shop&amount=2">Pay the shop</Go>,
+      note: "It only takes bitcoin. You pay in dollars.",
+      done: ({ type, state, ...rest }) => type === "payment" && "kind" in rest && rest.kind === "lightning" && state === "settled",
+      go: () => open("send", { draft: SHOP }),
     },
     {
-      title: "Get paid by a Lightning wallet",
-      note: "Someone pays you in bitcoin. You get dollars, a few seconds later.",
-      done: has((record) => record.type === "incoming" && record.state === "settled"),
-      action: <Go href="/receive">Get paid</Go>,
+      icon: "in",
+      hue: hueOf("receive"),
+      title: "Get paid in bitcoin",
+      note: "Someone sends sats, and you get dollars.",
+      done: ({ type, state }) => type === "incoming" && state === "settled",
+      go: () => open("ask"),
     },
     {
+      icon: "shield",
+      hue: hueOf("provider"),
       title: "Watch a provider do nothing",
-      note: "It takes your payment and disappears. The contract gives you your dollars back, and its bond too.",
-      done: has((record) => record.type === "payment" && record.drill && record.state === "refunded"),
-      action: <Go href="/send?to=shop&amount=2&drill=1">Set it up</Go>,
+      note: "Your money comes back, with some of its own.",
+      done: ({ type, state, drill }) => type === "payment" && drill && state === "refunded",
+      go: () => open("send", { draft: { ...SHOP, drill: true } }),
     },
     {
+      icon: "alert",
+      hue: hueOf("cash-out"),
       title: "Catch a provider that steals",
-      note: "It keeps money that was meant for you. Your receipt makes the contract take it from the provider's deposit, with a tenth on top.",
-      done: has((record) => record.type === "incoming" && record.state === "made_good"),
-      action: <Go href="/receive#cheat">Catch it</Go>,
+      note: "A receipt makes the contract take it back.",
+      done: ({ type, state }) => type === "incoming" && state === "made_good",
+      go: () => open("cheat"),
     },
   ];
-  const next = loaded ? moves.findIndex(({ done }) => !done) : -1;
-
-  const steps = moves.map<Step>(({ title, note, done, action }, index) => ({
-    title,
-    note,
-    state: done ? "done" : index === next ? "now" : "later",
-    // Every move works on its own, once there are dollars to move.
-    action: done ? undefined : index === next || moves[0]!.done ? action : undefined,
-  }));
+  const done = moves.map((move) => activity?.some(move.done) ?? false);
+  const count = done.filter(Boolean).length;
+  if (count === moves.length) return null;
 
   return (
-    <Panel
-      title="See it work"
-      note="Five minutes, in any order after the first. The last two are why the contract exists."
-      aside={loaded && next === -1 ? <Tag tone="ok">All done</Tag> : null}
-    >
-      <Steps steps={steps} />
-    </Panel>
-  );
-}
-
-function Go({ href, children }: { href: string; children: React.ReactNode }) {
-  return (
-    <Link href={href} className="btn-ghost w-full py-3">
-      {children}
-    </Link>
+    <section className="lg:col-span-5">
+      <Card>
+        <h2 className="text-[19px] font-semibold tracking-tight">See it work</h2>
+        <p className="mt-1 text-[14.5px] leading-[22px] text-ash">The last two are why there is a contract.</p>
+        <div role="progressbar" aria-label="Moves you have made" aria-valuenow={count} aria-valuemin={0} aria-valuemax={moves.length} className="my-5 flex gap-1.5">
+          {moves.map(({ title }, index) => (
+            <span key={title} className={`h-1 flex-1 rounded-pill transition-colors duration-700 ${index < count ? "bg-mint" : "bg-white/[0.1]"}`} />
+          ))}
+        </div>
+        {moves.map(({ icon, hue, title, note, go }, index) => (
+          <RowButton key={title} icon={done[index] ? "check" : icon} hue={done[index] ? hueOf("wallet") : hue} title={title} note={note} onClick={() => gate(go)} />
+        ))}
+      </Card>
+    </section>
   );
 }
