@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { Courier, sha256, fromHex, toHex, type Call, type DeliveryRecord, type OrderRecord, type PaymentRecord } from "@skyjar/sdk";
+import {
+  calls,
+  Courier,
+  fromHex,
+  sha256,
+  toHex,
+  type Call,
+  type DeliveryRecord,
+  type LockRecord,
+  type OrderRecord,
+  type PaymentRecord,
+} from "@skyjar/sdk";
 import { DEPLOYMENT, visitor } from "@/lib/skyjar";
 
 // Checking and claiming without Skyjar's server. Everything here goes from the
@@ -8,7 +19,8 @@ import { DEPLOYMENT, visitor } from "@/lib/skyjar";
 
 /** What the contract has on record for something a visitor typed. */
 export type Answer =
-  | { kind: "payment"; hash: string; record: PaymentRecord }
+  | { kind: "payment"; hash: string; record: PaymentRecord; receipt: string | null }
+  | { kind: "lock"; hash: string; provider: string; record: LockRecord; receipt: string | null }
   | { kind: "delivery"; hash: string; provider: string; record: DeliveryRecord }
   | { kind: "order"; id: bigint; record: OrderRecord }
   | { kind: "nothing"; hash: string | null };
@@ -19,23 +31,60 @@ export async function lookUp(words: string): Promise<Answer> {
   const asked = words.trim().replace(/^lightning:/i, "").toLowerCase();
   if (/^\d{1,20}$/.test(asked)) {
     const id = BigInt(asked);
-    const record = await contract.order(id);
+    const record = await underAnyProvider((provider) => contract.order(provider, id));
     return record ? { kind: "order", id, record } : { kind: "nothing", hash: null };
   }
-  if (/^[0-9a-f]{64}$/.test(asked)) {
-    // A hash alone does not say who it belongs to. For that one thing, ask the server.
-    return byHash(asked, async () => (await visitor.status()).provider?.address ?? null);
+  if (!/^[0-9a-f]{64}$/.test(asked)) {
+    const { paymentHash } = await contract.invoice(asked);
+    return (await byInvoice(asked)) ?? byHash(paymentHash);
   }
-  const { paymentHash, nodeId } = await contract.invoice(asked);
-  return byHash(paymentHash, () => contract.providerOf(nodeId));
+  const answer = await byHash(asked);
+  if (answer.kind !== "nothing") return answer;
+  // A delivery is kept under the invoice it was for. If this is one of ours, the server still has that.
+  const invoice = await visitor.incoming(asked).then((found) => found.invoice, () => null);
+  const delivery = invoice && (await byInvoice(invoice));
+  return delivery && delivery.hash === asked ? delivery : answer;
 }
 
-async function byHash(hash: string, whoAnswers: () => Promise<string | null>): Promise<Answer> {
+/** USDC that was paid out for an invoice, if a provider here signed it. */
+async function byInvoice(invoice: string): Promise<Extract<Answer, { kind: "delivery" }> | null> {
   const { contract } = visitor;
-  const [payment, provider] = await Promise.all([contract.payment(hash), whoAnswers().catch(() => null)]);
-  if (payment) return { kind: "payment", hash, record: payment };
-  const delivery = provider && (await contract.delivery(provider, hash));
-  return delivery ? { kind: "delivery", hash, provider, record: delivery } : { kind: "nothing", hash };
+  const facts = await contract.invoice(invoice);
+  const [provider, record] = await Promise.all([contract.providerOf(facts.nodeId), contract.delivery(facts)]);
+  return provider && record ? { kind: "delivery", hash: facts.paymentHash, provider, record } : null;
+}
+
+async function byHash(hash: string): Promise<Answer> {
+  const { contract } = visitor;
+  const [receipt, found] = await Promise.all([
+    contract.receipt(hash),
+    underAnyProvider(async (provider) => {
+      const [payment, lock] = await Promise.all([contract.payment(provider, hash), contract.lock(provider, hash)]);
+      if (payment) return { kind: "payment", record: payment } as const;
+      return lock && ({ kind: "lock", record: lock, provider } as const);
+    }),
+  ]);
+  return found ? { ...found, hash, receipt } : { kind: "nothing", hash };
+}
+
+/** The contract keeps records under the provider that carries them out: the one we know, or the one the server names. */
+async function underAnyProvider<T>(look: (provider: string) => Promise<T | null>): Promise<T | null> {
+  const known = await look(DEPLOYMENT.provider);
+  if (known) return known;
+  const named = await visitor.status().then(({ provider }) => provider?.address, () => undefined);
+  return named && named !== DEPLOYMENT.provider ? look(named) : null;
+}
+
+/** The call that pays the receiver of an invoice whose payer has a receipt: out of the lock, or else out of the deposit. */
+export async function callForUnpaid(invoice: string, receipt: string, typedTerms: string): Promise<Call> {
+  const { contract } = visitor;
+  const { paymentHash, nodeId } = await contract.invoice(invoice);
+  if (hashOf(receipt) !== paymentHash) throw new Error("This receipt does not belong to this invoice.");
+  const provider = await contract.providerOf(nodeId);
+  const lock = provider && (await contract.lock(provider, paymentHash));
+  if (lock) return calls.claimLock(DEPLOYMENT, provider, receipt);
+  const terms = typedTerms || (await visitor.incoming(paymentHash)).terms;
+  return calls.claimUnpaid(DEPLOYMENT, invoice, receipt, terms);
 }
 
 /** The hash a receipt opens, or null when it is not written like a receipt. */

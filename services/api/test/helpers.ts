@@ -1,5 +1,5 @@
 import { Keypair } from "@stellar/stellar-sdk";
-import type { IncomingRow, PaymentRow } from "../src/store";
+import type { IncomingRow, LockRow, PaymentRow } from "../src/store";
 
 export const ADA = Keypair.random().publicKey();
 export const BEN = Keypair.random().publicKey();
@@ -48,6 +48,7 @@ export function incoming(changes: Partial<IncomingRow> = {}): IncomingRow {
     amount: "50000000",
     msat: 10_000_000,
     invoice: "lnbcrt1incoming",
+    invoice_id: "12".repeat(32),
     terms: "[]",
     preimage: "ef".repeat(32),
     expires_at: Math.floor(Date.now() / 1_000) + 900,
@@ -56,6 +57,25 @@ export function incoming(changes: Partial<IncomingRow> = {}): IncomingRow {
     end_tx: null,
     problem: null,
     drill: 0,
+    tries: 0,
+    check_at: 0,
+    created_at: Date.now(),
+    updated_at: Date.now(),
+    ...changes,
+  };
+}
+
+/** A lock for `incoming()`. */
+export function lock(changes: Partial<LockRow> = {}): LockRow {
+  return {
+    hash: "cd".repeat(32),
+    state: "open",
+    receiver: BEN,
+    amount: "50000000",
+    deadline: Math.floor(Date.now() / 1_000) + 7_200,
+    lock_tx: "tx-lock",
+    end_tx: null,
+    problem: null,
     tries: 0,
     check_at: 0,
     created_at: Date.now(),

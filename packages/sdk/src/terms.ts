@@ -9,6 +9,15 @@ export interface Promised {
   msatPerUsdc: bigint;
 }
 
+/** What a payment is for, as LNURL metadata. The invoice carries its sha256. */
+export function plainTerms(
+  text: string,
+  /** The Lightning address being paid, when there is one. */
+  lightningAddress?: string,
+): string {
+  return JSON.stringify(describe(text, lightningAddress));
+}
+
 /**
  * The description behind an instant invoice: LNURL metadata whose last entry is
  * the promise. The invoice carries its sha256, so signing the invoice signs the
@@ -17,14 +26,14 @@ export interface Promised {
 export function promiseTerms(
   text: string,
   { contract, receiver, msatPerUsdc }: Promised,
-  /** The Lightning address being paid, when there is one. */
   lightningAddress?: string,
 ): string {
-  return JSON.stringify([
-    ["text/plain", text],
-    ...(lightningAddress ? [["text/identifier", lightningAddress]] : []),
-    ["application/skyjar", `v1:${contract}:${receiver}:${msatPerUsdc}`],
-  ]);
+  const promise = ["application/skyjar", `v1:${contract}:${receiver}:${msatPerUsdc}`];
+  return JSON.stringify([...describe(text, lightningAddress), promise]);
+}
+
+function describe(text: string, lightningAddress?: string): string[][] {
+  return [["text/plain", text], ...(lightningAddress ? [["text/identifier", lightningAddress]] : [])];
 }
 
 export function readPromise(terms: string): Promised | null {

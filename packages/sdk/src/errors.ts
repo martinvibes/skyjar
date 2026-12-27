@@ -33,6 +33,7 @@ export class StellarError extends Error {
 /** Numbers from `contracts/skyjar/src/error.rs`, then the two a USDC transfer can give. */
 export const ContractError = {
   AlreadySettled: 3,
+  DeadlinePassed: 5,
   DuplicatePayment: 30,
   DuplicateLock: 31,
   DuplicateOrder: 32,
@@ -50,6 +51,7 @@ const CONTRACT_ERRORS: Record<number, string> = {
   5: "The deadline has passed.",
   6: "It is too early for this.",
   7: "There is nothing to collect.",
+  8: "The deadline is too far away.",
   10: "There is not enough USDC in this account.",
   13: "This account cannot hold USDC yet.",
   20: "This is not a Lightning invoice.",

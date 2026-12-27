@@ -11,10 +11,11 @@ import type {
   Recipient,
   Status,
 } from "./api";
+import { StrKey } from "@stellar/stellar-sdk";
 import { toBase64 } from "./bytes";
 import { calls, type Call } from "./calls";
-import { checkPayingStraight, checkReceiving } from "./checks";
-import { invoiceIn } from "./codes";
+import { checkOpening, checkPayingStraight, checkReceiving } from "./checks";
+import { invoiceIn, unwrapCode } from "./codes";
 import { ContractReader } from "./contract";
 import { TESTNET, type Deployment } from "./deployment";
 import { SkyjarError } from "./errors";
@@ -47,6 +48,8 @@ export class Skyjar {
   token: string | undefined;
   private readonly apiUrl: string;
   private readonly signer: Signer | undefined;
+  /** Invoices we already have a lock for. One lock can only pay for one of them. */
+  private readonly locked = new Set<string>();
 
   constructor({ apiUrl, signer, deployment = TESTNET, token }: SkyjarOptions) {
     this.apiUrl = apiUrl.replace(/\/$/, "");
@@ -70,6 +73,7 @@ export class Skyjar {
   async openWallet(): Promise<void> {
     const { transaction } = await this.post<{ transaction: string | null }>("/v1/wallets", { address: this.address });
     if (!transaction) return;
+    checkOpening(transaction, this.address, this.deployment);
     await this.post("/v1/wallets/signed", { transaction: await this.key().signTransaction(transaction) });
   }
 
@@ -111,16 +115,21 @@ export class Skyjar {
   /** Work out what a payment costs. Nothing moves until it is confirmed. */
   async prepare(request: Omit<PaymentRequest, "payer">): Promise<NewPayment> {
     const prepared = await this.post<NewPayment>("/v1/payments", { ...request, payer: this.address });
-    const asked = invoiceIn(request.to);
-    if (asked && asked !== prepared.payment.invoice) await this.checkStraight(asked, prepared.payment);
+    await this.checkRecipient(request.to, prepared.payment);
     return prepared;
   }
 
-  /** Someone on Skyjar can have their invoice paid straight in USDC. Any other change of plan is refused. */
-  private async checkStraight(invoice: string, { kind, hash, receiver }: Payment): Promise<void> {
-    if (kind !== "usdc" || !hash) throw new Error("Refused to pay: this is not the invoice you gave.");
-    const { terms } = await this.incoming(hash);
-    await checkPayingStraight(this.contract, { invoice, terms }, receiver);
+  /** The payment has to go to the invoice or the account that was given. Names and phone numbers are the API's word. */
+  private async checkRecipient(to: string, { invoice, receiver, hash }: Payment): Promise<void> {
+    const account = unwrapCode(to);
+    if (StrKey.isValidEd25519PublicKey(account) || StrKey.isValidContract(account)) {
+      if (receiver !== account) throw new Error("Refused to pay: this is not the account you gave.");
+    }
+    const given = invoiceIn(to);
+    if (!given || (invoice === given && !receiver)) return;
+    // Someone on Skyjar can have their invoice paid straight in USDC. Any other change of plan is refused.
+    if (!receiver || !hash) throw new Error("Refused to pay: this is not the invoice you gave.");
+    await checkPayingStraight(this.contract, { ...(await this.incoming(hash)), invoice: given }, receiver);
   }
 
   /** Sign a prepared payment, exactly as it was shown, and send it on its way. */
@@ -144,10 +153,19 @@ export class Skyjar {
 
   // --- Receiving -----------------------------------------------------------------
 
-  /** Ask for money over Lightning. It arrives as USDC, or the contract takes it from the provider's deposit. */
+  /**
+   * Ask for money over Lightning. With `locked`, the contract holds the USDC
+   * before anyone pays. Without it, the contract takes the USDC from the
+   * provider's deposit if it never comes.
+   */
   async receive(request: Omit<InvoiceRequest, "receiver">): Promise<Incoming> {
     const asked = await this.post<Incoming>("/v1/invoices", { ...request, receiver: this.address });
-    await checkReceiving(this.contract, asked, this.address, request.usdc);
+    if (request.locked && !asked.lock) throw new Error("Refused: the USDC for this invoice is not locked.");
+    const hash = await checkReceiving(this.contract, asked, this.address, request.usdc);
+    if (asked.lock) {
+      if (this.locked.has(hash)) throw new Error("Refused: this USDC is already locked for another invoice of yours.");
+      this.locked.add(hash);
+    }
     return asked;
   }
 

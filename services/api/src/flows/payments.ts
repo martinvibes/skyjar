@@ -219,12 +219,26 @@ export class Payments {
         }));
       }
     } catch (error) {
-      if (error instanceof StellarError || error instanceof SkyjarError) return { state: "failed", problem: error.message };
-      throw error;
+      if (!(error instanceof StellarError || error instanceof SkyjarError)) throw error;
+      // A transaction can look lost and still have landed. The contract knows.
+      const wasSent = this.store.payments.get(row.id)!.lock_tx !== null;
+      if (!wasSent || !(await this.isHeld(row))) return { state: "failed", problem: error.message };
     }
     if (row.kind !== "usdc") return { state: "locked" };
-    if (row.hash) this.incomings.paidDirectly(row.hash, hash);
+    if (row.hash) this.incomings.paidDirectly(row.hash, hash!);
     return { state: "settled" };
+  }
+
+  /** Whether the contract holds the money for this very payment. */
+  private async isHeld(row: PaymentRow): Promise<boolean> {
+    if (row.kind === "usdc") return false;
+    const record = await this.record(row);
+    return record?.state === "open" && record.payer === row.payer && record.deadline === row.deadline;
+  }
+
+  private record(row: PaymentRow) {
+    const { contract, address } = this.chain;
+    return row.order_id ? contract.order(address, BigInt(row.order_id)) : contract.payment(address, row.hash!);
   }
 
   private async carryOut(row: PaymentRow): Promise<Partial<PaymentRow>> {
@@ -259,14 +273,15 @@ export class Payments {
 
   /** Send the call that ends it. If someone else was first, the contract says how it ended. */
   private async close(row: PaymentRow, call: Call): Promise<Partial<PaymentRow>> {
-    const { chain } = this;
     try {
-      const { hash: end_tx } = await chain.send(call);
+      const { hash: end_tx } = await this.chain.send(call);
       return { state: row.state === "paid" ? "settled" : "refunded", end_tx };
     } catch (error) {
-      if (!(error instanceof StellarError) || error.code !== ContractError.AlreadySettled) throw error;
-      const record = await (row.order_id ? chain.contract.order(BigInt(row.order_id)) : chain.contract.payment(row.hash!));
-      if (record?.state === "settled") return { state: "settled", problem: null };
+      const code = error instanceof StellarError ? error.code : undefined;
+      // Too late to give up and keep the bond: the payer gets that too.
+      if (row.state === "cancelling" && code === ContractError.DeadlinePassed) return { state: "refunding" };
+      if (code !== ContractError.AlreadySettled) throw error;
+      if ((await this.record(row))?.state === "settled") return { state: "settled", problem: null };
       return { state: "refunded", problem: row.problem ?? "The receipt came after the deadline, so you got your USDC back." };
     }
   }
@@ -293,16 +308,19 @@ function payerCall({ deployment, address }: Chain, row: PaymentRow): Call {
   }
 }
 
-function settle({ deployment }: Chain, row: PaymentRow): Call {
-  return row.order_id ? calls.settleOrder(deployment, BigInt(row.order_id)) : calls.claim(deployment, row.preimage!);
+function settle({ deployment, address }: Chain, row: PaymentRow): Call {
+  if (row.order_id) return calls.settleOrder(deployment, address, BigInt(row.order_id));
+  return calls.claim(deployment, address, row.preimage!);
 }
 
-function cancel({ deployment }: Chain, row: PaymentRow): Call {
-  return row.order_id ? calls.cancelOrder(deployment, BigInt(row.order_id)) : calls.cancelPayment(deployment, row.hash!);
+function cancel({ deployment, address }: Chain, row: PaymentRow): Call {
+  if (row.order_id) return calls.cancelOrder(deployment, address, BigInt(row.order_id));
+  return calls.cancelPayment(deployment, address, row.hash!);
 }
 
-function refund({ deployment }: Chain, row: PaymentRow): Call {
-  return row.order_id ? calls.refundOrder(deployment, BigInt(row.order_id)) : calls.refundPayment(deployment, row.hash!);
+function refund({ deployment, address }: Chain, row: PaymentRow): Call {
+  if (row.order_id) return calls.refundOrder(deployment, address, BigInt(row.order_id));
+  return calls.refundPayment(deployment, address, row.hash!);
 }
 
 export function showPayment(row: PaymentRow, provider: string): Payment {

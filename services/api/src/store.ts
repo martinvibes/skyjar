@@ -9,6 +9,8 @@ import type { IncomingState, PaymentKind, PaymentState } from "@skyjar/sdk";
  * which are Unix seconds because the contract and Lightning use seconds.
  */
 const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS made_for (contract TEXT NOT NULL) STRICT;
+
   CREATE TABLE IF NOT EXISTS names (
     name       TEXT PRIMARY KEY,
     address    TEXT NOT NULL,
@@ -70,6 +72,7 @@ const SCHEMA = `
     amount       TEXT NOT NULL,
     msat         INTEGER NOT NULL,
     invoice      TEXT NOT NULL,
+    invoice_id   TEXT NOT NULL,
     terms        TEXT NOT NULL,
     preimage     TEXT,
     expires_at   INTEGER NOT NULL,
@@ -86,6 +89,23 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS incoming_due ON incoming (check_at) WHERE check_at IS NOT NULL;
   CREATE INDEX IF NOT EXISTS incoming_by_receiver ON incoming (receiver, created_at);
   CREATE INDEX IF NOT EXISTS incoming_by_link ON incoming (link_id);
+
+  CREATE TABLE IF NOT EXISTS locks (
+    hash         TEXT PRIMARY KEY,
+    state        TEXT NOT NULL,
+    receiver     TEXT NOT NULL,
+    amount       TEXT NOT NULL,
+    deadline     INTEGER NOT NULL,
+    lock_tx      TEXT,
+    end_tx       TEXT,
+    problem      TEXT,
+    tries        INTEGER NOT NULL DEFAULT 0,
+    check_at     INTEGER,
+    created_at   INTEGER NOT NULL,
+    updated_at   INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS locks_due ON locks (check_at) WHERE check_at IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS locks_open ON locks (state) WHERE state IN ('opening', 'open');
 `;
 
 export interface NameRow {
@@ -113,8 +133,6 @@ export interface Moving {
   end_tx: string | null;
   /** Why it did not go as planned, for the person to read. */
   problem: string | null;
-  /** 1 when the provider misbehaves on purpose, to show what the contract does. */
-  drill: number;
   tries: number;
   /** When to look at it next. Null once it is finished. */
   check_at: number | null;
@@ -151,6 +169,8 @@ export interface PaymentRow extends Moving {
   lock_tx: string | null;
   /** The receipt. */
   preimage: string | null;
+  /** 1 when the provider misbehaves on purpose, to show what the contract does. */
+  drill: number;
 }
 
 export interface IncomingRow extends Moving {
@@ -164,6 +184,8 @@ export interface IncomingRow extends Moving {
   amount: string;
   msat: number;
   invoice: string;
+  /** What the contract knows this invoice by. */
+  invoice_id: string;
   /** What the provider signed. See `promiseTerms` in the SDK. */
   terms: string;
   /** Secret until the receiver has been paid. Null once it was thrown away. */
@@ -172,6 +194,20 @@ export interface IncomingRow extends Moving {
   /** Set when it buys airtime. `amount` is then 0, because nobody gets USDC. */
   phone: string | null;
   ngn: number | null;
+  /** 1 when the provider keeps the money on purpose, to show what the contract does. */
+  drill: number;
+}
+
+/** USDC that the contract holds for the receiver of an invoice. */
+export interface LockRow extends Moving {
+  /** The invoice's payment hash. */
+  hash: string;
+  state: "opening" | "open" | "claimed" | "returned" | "failed";
+  receiver: string;
+  amount: string;
+  deadline: number;
+  /** The transaction that locked it, saved just before it is sent. */
+  lock_tx: string | null;
 }
 
 /** One table, read and written as plain objects. */
@@ -222,17 +258,33 @@ export class Store {
   readonly links: Table<LinkRow>;
   readonly payments: Table<PaymentRow>;
   readonly incoming: Table<IncomingRow>;
+  readonly locks: Table<LockRow>;
 
-  /** `path` can be ":memory:" for tests. */
-  constructor(path: string) {
+  /** `path` can be ":memory:" for tests. `contract` is the one whose payments are kept here. */
+  constructor(path: string, contract = "") {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
     this.db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000;");
     this.db.exec(SCHEMA);
+    this.belongTo(contract);
     this.names = new Table(this.db, "names", "name");
     this.links = new Table(this.db, "links", "id");
     this.payments = new Table(this.db, "payments", "id");
     this.incoming = new Table(this.db, "incoming", "hash");
+    this.locks = new Table(this.db, "locks", "hash");
+  }
+
+  /**
+   * Payments mean nothing without the contract that holds their money. With
+   * another contract they start over, while names and links stay.
+   */
+  private belongTo(contract: string): void {
+    const known = this.db.prepare("SELECT contract FROM made_for").get();
+    if (known?.contract === contract) return;
+    this.db.exec("BEGIN; DROP TABLE payments; DROP TABLE incoming; DROP TABLE locks; DELETE FROM made_for;");
+    this.db.exec(SCHEMA);
+    this.db.prepare("INSERT INTO made_for VALUES (?)").run(contract);
+    this.db.exec("COMMIT");
   }
 
   close(): void {

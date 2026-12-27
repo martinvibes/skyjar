@@ -8,7 +8,7 @@ import { CopyId } from "@/components/app/CopyId";
 import { invoiceCode, Qr } from "@/components/app/Qr";
 import { Bill, Empty, Explore, Figure } from "@/components/app/ui";
 import type { Action } from "@/lib/action";
-import { sats, span, usdc } from "@/lib/format";
+import { moment, sats, span, usdc } from "@/lib/format";
 import { explore } from "@/lib/skyjar";
 import { useNow } from "@/lib/useNow";
 
@@ -28,7 +28,7 @@ export function InvoiceCard({
   /** What to press once it is over, or instead of paying it. */
   children?: React.ReactNode;
 }) {
-  const { state, amount, msat, endTx } = invoice;
+  const { state, amount, msat, lock, endTx } = invoice;
   if (state === "settled" || state === "made_good") {
     return (
       <div className="space-y-6">
@@ -58,6 +58,7 @@ export function InvoiceCard({
         <Bill
           rows={[
             { label: receiver ? `${receiver} gets` : "You get", value: `${usdc(amount)} USDC` },
+            ...(lock ? [{ label: "Locked for you until", value: <Explore href={explore.tx(lock.tx)}>{moment(lock.until)}</Explore> }] : []),
             { label: "Runs out in", value: <TimeLeft until={invoice.expiresAt} /> },
           ]}
         />

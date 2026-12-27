@@ -62,7 +62,7 @@ export default function MoneyOut() {
               </tr>
               <tr>
                 <td>One invoice is about to be paid twice</td>
-                <td>It refuses the second payment while the first is open or done.</td>
+                <td>It refuses the second payment through the same provider while the first is open, and any payment once the receipt is out.</td>
                 <td>Nobody has to</td>
               </tr>
             </tbody>

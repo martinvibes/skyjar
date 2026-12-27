@@ -28,8 +28,9 @@ export class Names {
   ensure(address: string): string {
     const existing = this.of(address);
     if (existing) return existing;
-    for (;;) {
-      const name = `${pick(FIRST)}-${pick(SECOND)}-${randomInt(10, 1_000)}`;
+    // The more names are taken, the longer the numbers get.
+    for (let numbers = 1_000; ; numbers *= 2) {
+      const name = `${pick(FIRST)}-${pick(SECOND)}-${randomInt(10, numbers)}`;
       if (this.find(name)) continue;
       this.store.names.insert({ name, address, chosen_at: Date.now() });
       return name;

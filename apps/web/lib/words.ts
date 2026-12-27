@@ -45,10 +45,10 @@ export function wordFor(record: Payment | Incoming): Word {
   return record.type === "payment" ? GOING_OUT[record.state] : COMING_IN[record.state];
 }
 
-/** What a payment moved, in stroops. A provider that was caught stealing pays a tenth extra. */
-export function movedBy({ state, amount }: Payment | Incoming): bigint {
-  const stroops = toStroops(amount);
-  return state === "made_good" ? stroops + stroops / 10n : stroops;
+/** What a payment moved, in stroops. A deposit that has to pay for a theft pays a tenth extra. A lock pays what is in it. */
+export function movedBy(record: Payment | Incoming): bigint {
+  const stroops = toStroops(record.amount);
+  return record.type === "incoming" && record.state === "made_good" && !record.lock ? stroops + stroops / 10n : stroops;
 }
 
 /** Which Lightning the provider is on. Its node calls the networks what Bitcoin does. */

@@ -61,6 +61,14 @@ test("names are made up, chosen, kept and never stolen", () => {
   assert.equal(names.lightningAddress(BEN), `${BEN}@skyjar.example`, "everyone has an address");
 });
 
+test("there is always another name to make up", (t) => {
+  const store = new Store(":memory:");
+  const names = new Names(store, "skyjar.example");
+  // Every name with a number below 1,000 is taken, as far as the server can tell.
+  t.mock.method(names, "find", (name: string) => (Number(name.split("-")[2]) < 1_000 ? BEN : null));
+  assert.match(names.ensure(ADA), /^[a-z]+-[a-z]+-\d{4,}$/);
+});
+
 test("nobody can take all the names", () => {
   const names = new Names(new Store(":memory:"), "skyjar.example");
   names.ensure(ADA);

@@ -43,8 +43,8 @@ export default function TryIt() {
 
         <h2>4. Get paid</h2>
         <p>
-          Open <Link href="/receive">Receive</Link>, ask for an amount, and press <strong>Pay it with the test wallet</strong>. The dollars are in your
-          wallet a few seconds later. <Link href="/links">Links</Link> does the same with a page you can send to somebody.
+          Open <Link href="/receive">Receive</Link> and ask for an amount. The provider locks your dollars in the contract, and you can open that
+          transaction before anyone has paid. Then press <strong>Pay it with the test wallet</strong>. The dollars are in your wallet a few seconds later. <Link href="/links">Links</Link> does the same with a page you can send to somebody.
         </p>
 
         <h2>5. Catch a provider that cheats</h2>

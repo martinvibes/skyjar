@@ -3,16 +3,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { calls, type OrderRecord, type PaymentRecord } from "@skyjar/sdk";
+import { calls, type LockRecord, type OrderRecord, type PaymentRecord } from "@skyjar/sdk";
 import { ActionButton, ActionForm } from "@/components/app/ActionButton";
 import { AskForm } from "@/components/app/AskForm";
 import { CopyId } from "@/components/app/CopyId";
 import { Bill, Empty, Explore, Field, PageHeader, Panel, Tag, type Tone } from "@/components/app/ui";
 import type { Action } from "@/lib/action";
-import { hashOf, lookUp, sendFromAnyone, type Answer } from "@/lib/check";
+import { callForUnpaid, hashOf, lookUp, sendFromAnyone, type Answer } from "@/lib/check";
 import { moment, sats, shortAddress, usdcOf } from "@/lib/format";
 import { hueOf } from "@/lib/places";
-import { DEPLOYMENT, explore, visitor } from "@/lib/skyjar";
+import { DEPLOYMENT, explore } from "@/lib/skyjar";
 
 type EscrowRecord = PaymentRecord | OrderRecord;
 
@@ -72,6 +72,12 @@ const STANDING: Record<EscrowRecord["state"], { text: string; tone: Tone; means:
   refunded: { text: "Refunded", tone: "info", means: "The provider missed the deadline. The payer got the dollars back, and the provider's bond." },
 };
 
+const WAITING: Record<LockRecord["state"], { text: string; tone: Tone; means: string }> = {
+  open: { text: "Locked", tone: "wait", means: "The dollars are in the contract. Anyone who shows it the payer's receipt sends them to the receiver." },
+  claimed: { text: "Received", tone: "ok", means: "Somebody showed the contract the payer's receipt, so the receiver has the dollars." },
+  returned: { text: "Taken back", tone: "neutral", means: "Nobody showed a receipt before the deadline, so the dollars went back to the provider." },
+};
+
 function Found({ answer, again }: { answer: Answer; again: () => Promise<void> }) {
   const heading = { title: "What the contract says", note: "Read from Stellar just now.", className: "lg:col-span-7" };
 
@@ -102,6 +108,25 @@ function Found({ answer, again }: { answer: Answer; again: () => Promise<void> }
     );
   }
 
+  if (answer.kind === "lock") {
+    const { record, provider, receipt } = answer;
+    const { text, tone, means } = WAITING[record.state];
+    return (
+      <Panel {...heading} aside={<Tag tone={tone}>{text}</Tag>}>
+        <Bill
+          rows={[
+            { label: "Receiver", value: <Who address={record.receiver} /> },
+            { label: "Locked for them", value: `${usdcOf(record.amount)} USDC` },
+            { label: "By the provider", value: <Who address={provider} /> },
+            { label: "Deadline", value: moment(record.deadline) },
+            ...receiptRow(receipt),
+          ]}
+        />
+        <p className="text-[15px] leading-relaxed text-smoke">{means}</p>
+      </Panel>
+    );
+  }
+
   const { record } = answer;
   const { text, tone, means } = STANDING[record.state];
   const late = record.state === "open" && Date.now() / 1000 > record.deadline;
@@ -110,7 +135,8 @@ function Found({ answer, again }: { answer: Answer; again: () => Promise<void> }
     answer.kind === "payment" ? { label: "For", value: `${sats(answer.record.msat)} sats on Lightning` } : { label: "For", value: "Airtime" };
 
   const refund: Action = async (say) => {
-    const call = answer.kind === "payment" ? calls.refundPayment(DEPLOYMENT, answer.hash) : calls.refundOrder(DEPLOYMENT, answer.id);
+    const call =
+      answer.kind === "payment" ? calls.refundPayment(DEPLOYMENT, carrier, answer.hash) : calls.refundOrder(DEPLOYMENT, carrier, answer.id);
     const hash = await sendFromAnyone(call, say);
     await again();
     return {
@@ -130,6 +156,7 @@ function Found({ answer, again }: { answer: Answer; again: () => Promise<void> }
           { label: "The provider's bond", value: `${usdcOf(record.bond)} USDC` },
           forWhat,
           { label: "Deadline", value: moment(record.deadline) },
+          ...(answer.kind === "payment" ? receiptRow(answer.receipt) : []),
         ]}
       />
       <p className="text-[15px] leading-relaxed text-smoke">
@@ -138,6 +165,11 @@ function Found({ answer, again }: { answer: Answer; again: () => Promise<void> }
       {late ? <ActionButton label="Send it back to the payer" title="Refund a late payment" action={refund} /> : null}
     </Panel>
   );
+}
+
+/** The receipt, if the contract has seen it. From then on it is there for everyone. */
+function receiptRow(receipt: string | null) {
+  return receipt ? [{ label: "Receipt", value: <CopyId id={receipt} /> }] : [];
 }
 
 function Who({ address }: { address: string }) {
@@ -200,13 +232,14 @@ function Unpaid() {
   const claim: Action = async (say) => {
     const bill = invoice.trim().replace(/^lightning:/i, "").toLowerCase();
     say("Reading the invoice.");
-    const { paymentHash } = await visitor.contract.invoice(bill);
-    if (hashOf(receipt) !== paymentHash) return { ok: false, refused: true, message: "This receipt does not belong to this invoice." };
-    const terms = typedTerms.trim() || (await visitor.incoming(paymentHash)).terms;
-    const hash = await sendFromAnyone(calls.claimUnpaid(DEPLOYMENT, bill, receipt.trim().toLowerCase(), terms), say);
+    const call = await callForUnpaid(bill, receipt.trim().toLowerCase(), typedTerms.trim());
+    const hash = await sendFromAnyone(call, say);
     return {
       ok: true,
-      message: "The provider's deposit paid the receiver everything they were owed, and a tenth on top.",
+      message:
+        call.method === "claim_lock"
+          ? "The dollars were locked for the receiver, and now they have them."
+          : "The provider's deposit paid the receiver everything they were owed, and a tenth on top.",
       links: [{ label: "Claim", href: explore.tx(hash) }],
     };
   };
@@ -214,7 +247,7 @@ function Unpaid() {
   return (
     <Panel
       title="Somebody paid, and the dollars never came?"
-      note="If a provider took a Lightning payment for a Skyjar wallet and delivered nothing, the contract takes it out of the provider's deposit. Anyone with the invoice and the receipt can ask for that."
+      note="If a provider took a Lightning payment for a Skyjar wallet and delivered nothing, the contract pays the receiver: out of the lock if there is one, and otherwise out of the provider's deposit. Anyone with the invoice and the receipt can ask for that."
     >
       <ActionForm label="Show it to the contract" title="Claim a payment that never came" variant="ghost" disabled={!invoice.trim() || !receipt.trim()} action={claim} className="space-y-5">
         <div className="grid gap-4 lg:grid-cols-2">

@@ -14,7 +14,7 @@ export default function MoneyIn() {
       <DocsHeader
         kicker="How it works"
         title="Getting paid"
-        summary="Someone pays you from any Lightning wallet, and USDC arrives in yours. You can be offline. If the provider keeps the money instead, its own signature gets you paid."
+        summary="Someone pays you from any Lightning wallet, and USDC arrives in yours. You can be offline. If the provider keeps the money instead, the payer's receipt gets you paid."
       />
 
       <div className="docs-prose mt-8">
@@ -31,7 +31,31 @@ export default function MoneyIn() {
           </li>
         </ul>
 
-        <h2>What happens</h2>
+        <h2>Locked first</h2>
+        <p>This is how an invoice from Receive works, unless you choose otherwise.</p>
+        <ol>
+          <li>
+            <strong>The provider locks your USDC</strong> in the contract. The lock opens with the invoice&rsquo;s secret, and it opens for you only.
+            Your browser looks at the lock on Stellar before it shows you the invoice.
+          </li>
+          <li>
+            <strong>Someone pays the invoice.</strong> The provider&rsquo;s node holds the payment and does not take it yet.
+          </li>
+          <li>
+            <strong>The provider shows the contract the secret</strong>, and the contract pays you. Then the provider takes the Lightning money, and the
+            payer gets the same secret as a receipt.
+          </li>
+        </ol>
+        <p>
+          The provider can&rsquo;t take the Lightning money without giving out the secret, and whoever has the secret can open the lock. If nobody pays,
+          the USDC goes back to the provider after about two hours.
+        </p>
+
+        <h2>Right away</h2>
+        <p>
+          A lock takes a few seconds and ties up the provider&rsquo;s money. A Lightning address has to answer at once, whoever asks, so addresses, links
+          and invoices that you want right away work like this:
+        </p>
         <ol>
           <li>
             <strong>The provider signs an invoice</strong> that names you. Inside is the hash of a short text with your Stellar address, the rate, and
@@ -66,8 +90,12 @@ export default function MoneyIn() {
           <li>you were not already paid in full.</li>
         </ul>
         <p>
-          Then it pays you what is missing and a tenth more, out of the provider&rsquo;s deposit. A provider can&rsquo;t take its deposit out without
-          seven days&rsquo; notice. You can <Link href="/receive#cheat">try this</Link> with a provider that was told to steal.
+          Then it pays you what is missing and a tenth more, out of the provider&rsquo;s deposit. You can{" "}
+          <Link href="/receive#cheat">try this</Link> with a provider that was told to steal.
+        </p>
+        <p>
+          For a locked invoice it is simpler: anyone calls <code>claim_lock</code> with the receipt, and the lock pays you.{" "}
+          <Link href="/verify">Check a payment</Link> finds out which of the two calls is needed.
         </p>
 
         <h2>What the text looks like</h2>
@@ -84,12 +112,13 @@ export default function MoneyIn() {
       <div className="mt-10 space-y-4">
         <Callout label="What this still needs from you">
           The payer has the receipt, not you. If a provider keeps your money, the payer has to give you the receipt from their wallet or show it to the
-          contract themselves. And the deposit is shared by everyone the provider owes. The API does not make an invoice for more than the deposit can
-          cover, but it does not add up all the invoices that are open at once.
+          contract themselves. A lock has to be opened before its deadline, which the invoice screen shows.
         </Callout>
-        <Callout label="A stronger way, not in the app yet">
-          The contract can also lock the USDC for a secret that only you know (<code>lock</code> and <code>claim_lock</code>). Then the provider never
-          has a chance to keep anything, but you have to be online to be paid. The app does not use it yet.
+        <Callout label="Why locked is the stronger one">
+          Everyone the provider owes shares one deposit. The API does not make an invoice for more than the deposit can cover, but it does not add up all
+          the invoices that are open at once. And a provider that is ready to lose its good name could steal from many people in the same minute, claim
+          its own deposit through an account it also owns, and leave the others with nothing. A lock belongs to you alone, so use one for any amount that
+          would hurt to lose.
         </Callout>
       </div>
 

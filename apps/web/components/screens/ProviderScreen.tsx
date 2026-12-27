@@ -67,7 +67,7 @@ export function ProviderScreen() {
             items={[
               {
                 title: "Its deposit",
-                note: "If it takes a Lightning payment that was meant for you and sends you nothing, the contract pays you out of this, with a tenth on top.",
+                note: "If it keeps a Lightning payment that was meant for you, the contract pays you out of this, with a tenth on top. Everyone it owes shares it.",
                 aside: <Amount>{usdcOf(record?.deposit ?? null)} USDC</Amount>,
               },
               {
@@ -79,7 +79,7 @@ export function ProviderScreen() {
                 title: "Notice before it can leave",
                 note: record?.leaveAfter
                   ? `It has said it is leaving. The deposit stays until ${moment(record.leaveAfter)}.`
-                  : "It cannot take the deposit and run. It has to say so first, on the contract, where everyone can see it.",
+                  : "To take the deposit out it has to say so first, on the contract, where everyone can see it.",
                 aside: <Amount>{found ? span(Number(found.notice)) : "…"}</Amount>,
               },
               {

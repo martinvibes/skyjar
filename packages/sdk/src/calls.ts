@@ -84,8 +84,9 @@ export const calls = {
     skyjar(at, "join", arg.address(provider), arg.text(nodeProof), arg.amount(deposit)),
   topUp: (at: Deployment, provider: string, amount: bigint) =>
     skyjar(at, "top_up", arg.address(provider), arg.amount(amount)),
-  deliver: (at: Deployment, provider: string, hash: string, receiver: string, amount: bigint) =>
-    skyjar(at, "deliver", arg.address(provider), arg.hash(hash), arg.address(receiver), arg.amount(amount)),
+  /** `invoiceId` is the one `ContractReader.invoice` gives. */
+  deliver: (at: Deployment, provider: string, invoiceId: string, receiver: string, amount: bigint) =>
+    skyjar(at, "deliver", arg.address(provider), arg.hash(invoiceId), arg.address(receiver), arg.amount(amount)),
   lock: (at: Deployment, terms: LockTerms) =>
     skyjar(
       at,
@@ -96,21 +97,27 @@ export const calls = {
       arg.hash(terms.hash),
       arg.number(terms.deadline),
     ),
-  cancelPayment: (at: Deployment, hash: string) => skyjar(at, "cancel_payment", arg.hash(hash)),
-  settleOrder: (at: Deployment, id: bigint) => skyjar(at, "settle_order", arg.number(id)),
-  cancelOrder: (at: Deployment, id: bigint) => skyjar(at, "cancel_order", arg.number(id)),
+  cancelPayment: (at: Deployment, provider: string, hash: string) =>
+    skyjar(at, "cancel_payment", arg.address(provider), arg.hash(hash)),
+  settleOrder: (at: Deployment, seller: string, id: bigint) =>
+    skyjar(at, "settle_order", arg.address(seller), arg.number(id)),
+  cancelOrder: (at: Deployment, seller: string, id: bigint) =>
+    skyjar(at, "cancel_order", arg.address(seller), arg.number(id)),
 
   // Sent by anyone. The contract decides by itself, so nobody has to sign.
 
-  claim: (at: Deployment, preimage: string) => skyjar(at, "claim", arg.hash(preimage)),
+  claim: (at: Deployment, provider: string, preimage: string) =>
+    skyjar(at, "claim", arg.address(provider), arg.hash(preimage)),
   claimUnpaid: (at: Deployment, invoice: string, preimage: string, terms: string) =>
     skyjar(at, "claim_unpaid", arg.text(invoice), arg.hash(preimage), arg.text(terms)),
   claimLock: (at: Deployment, funder: string, preimage: string) =>
     skyjar(at, "claim_lock", arg.address(funder), arg.hash(preimage)),
   returnLock: (at: Deployment, funder: string, hash: string) =>
     skyjar(at, "return_lock", arg.address(funder), arg.hash(hash)),
-  refundPayment: (at: Deployment, hash: string) => skyjar(at, "refund_payment", arg.hash(hash)),
-  refundOrder: (at: Deployment, id: bigint) => skyjar(at, "refund_order", arg.number(id)),
+  refundPayment: (at: Deployment, provider: string, hash: string) =>
+    skyjar(at, "refund_payment", arg.address(provider), arg.hash(hash)),
+  refundOrder: (at: Deployment, seller: string, id: bigint) =>
+    skyjar(at, "refund_order", arg.address(seller), arg.number(id)),
   collect: (at: Deployment, owner: string) => skyjar(at, "collect", arg.address(owner)),
 };
 

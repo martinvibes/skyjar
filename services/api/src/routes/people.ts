@@ -1,7 +1,6 @@
 import type { Account, Incoming, Payment } from "@skyjar/sdk";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { showIncoming } from "../flows/incoming";
 import { showPayment } from "../flows/payments";
 import { readUsdc } from "../flows/recipients";
 import type { Services } from "../services";
@@ -10,7 +9,7 @@ import { field, limit, readBody } from "./http";
 const RECENT = "ORDER BY created_at DESC LIMIT 100";
 
 /** Opening a wallet, signing in, and everything that belongs to one person. */
-export function peopleRoutes({ chain, sessions, names, links, wallets, store }: Services) {
+export function peopleRoutes({ chain, sessions, names, links, wallets, incomings, store }: Services) {
   const signedIn = (c: Context) => sessions.read(c.req.header("authorization")?.replace(/^Bearer /, ""));
   const account = (address: string): Account => ({
     address,
@@ -54,7 +53,9 @@ export function peopleRoutes({ chain, sessions, names, links, wallets, store }: 
         ...store.payments
           .find(`${mine} ${RECENT}`, me, me)
           .map((row) => showPayment(row, chain.address)),
-        ...store.incoming.find(`receiver = ? AND state NOT IN ('waiting', 'expired') ${RECENT}`, me).map(showIncoming),
+        ...store.incoming
+          .find(`receiver = ? AND state NOT IN ('waiting', 'expired') ${RECENT}`, me)
+          .map((row) => incomings.show(row)),
       ];
       return c.json(activity.sort((a, b) => b.createdAt - a.createdAt));
     })

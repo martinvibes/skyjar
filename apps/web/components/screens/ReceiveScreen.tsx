@@ -68,6 +68,11 @@ function Address({ member }: { member: Member }) {
   );
 }
 
+const LOCKED =
+  "The provider first locks your dollars in the contract, which takes a few seconds. What sets them free is the receipt that the payer gets for their bitcoin, so the provider cannot have the one and keep the other.";
+const INSTANT =
+  "Ready at once. The provider sends your dollars while the payer's bitcoin is still on hold. If it ever kept the bitcoin, the contract would pay you from the provider's deposit. Links and your Lightning address work like this.";
+
 /** Ask for one payment of a set amount. */
 function Ask({ member, onPaid }: { member: Member; onPaid: () => void }) {
   const { refresh } = useSession();
@@ -75,6 +80,7 @@ function Ask({ member, onPaid }: { member: Member; onPaid: () => void }) {
   const [invoice, setInvoice] = useInvoice(member.skyjar);
   const [usdc, setUsdc] = useState("5");
   const [note, setNote] = useState("");
+  const [locked, setLocked] = useState(true);
   const over = invoice !== null && isFinal(invoice);
 
   useEffect(() => {
@@ -90,7 +96,11 @@ function Ask({ member, onPaid }: { member: Member; onPaid: () => void }) {
     return (
       <Panel
         title={invoice.note || "Ask for an amount"}
-        note="Whoever pays this gets a receipt. You get the dollars first."
+        note={
+          invoice.lock
+            ? "The contract holds your dollars already. The payer's receipt is what sets them free."
+            : "Whoever pays this gets a receipt. You get the dollars first."
+        }
         aside={<Tag tone={word.tone}>{word.text}</Tag>}
         className="lg:col-span-7"
       >
@@ -108,7 +118,7 @@ function Ask({ member, onPaid }: { member: Member; onPaid: () => void }) {
       <AskForm
         label="Make the invoice"
         disabled={!usdc.trim()}
-        ask={async () => setInvoice(await member.skyjar.receive({ usdc: usdc.trim(), note: note.trim() || undefined }))}
+        ask={async () => setInvoice(await member.skyjar.receive({ usdc: usdc.trim(), note: note.trim() || undefined, locked }))}
       >
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="You get (USDC)">
@@ -118,11 +128,18 @@ function Ask({ member, onPaid }: { member: Member; onPaid: () => void }) {
             <input value={note} onChange={(event) => setNote(event.target.value)} maxLength={140} placeholder="Lunch" className="field" />
           </Field>
         </div>
+        <div className="space-y-4">
+          <div role="group" aria-label="How the dollars are kept safe" className="flex flex-wrap gap-2">
+            <button type="button" className="btn-ghost" aria-pressed={locked} onClick={() => setLocked(true)}>
+              Lock it first
+            </button>
+            <button type="button" className="btn-ghost" aria-pressed={!locked} onClick={() => setLocked(false)}>
+              Right away
+            </button>
+          </div>
+          <p className="text-[15px] leading-relaxed text-smoke">{locked ? LOCKED : INSTANT}</p>
+        </div>
       </AskForm>
-      <p className="border-t border-white/10 pt-5 text-[15px] leading-relaxed text-smoke">
-        The provider sends you USDC while the payer&apos;s bitcoin is still on hold, and may take the bitcoin only after that. If it ever takes
-        the bitcoin without paying you, the payer&apos;s receipt is all you need to get it back, and more. Try that below.
-      </p>
     </Panel>
   );
 }

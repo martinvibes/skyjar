@@ -116,7 +116,8 @@ function referenceOf(record: Payment | Incoming): string | null {
 function describe(record: Payment | Incoming, address: string): { title: string; detail: string; sign: "+" | "−" } {
   if (record.type === "incoming") {
     const direct = record.preimage === null && record.state === "settled";
-    const how = record.state === "made_good" ? "From the provider's deposit" : direct ? "From a Skyjar wallet" : "Over Lightning";
+    const madeGood = record.lock ? "Out of the lock" : "From the provider's deposit";
+    const how = record.state === "made_good" ? madeGood : direct ? "From a Skyjar wallet" : "Over Lightning";
     return { title: record.note || "Someone paid you", detail: record.problem ?? how, sign: "+" };
   }
   if (record.payer !== address) return { title: "From a Skyjar wallet", detail: "Straight in USDC", sign: "+" };

@@ -2,7 +2,6 @@ import { fromStroops, type NewPayment, type Recipient } from "@skyjar/sdk";
 import { Hono } from "hono";
 import { z } from "zod";
 import { badRequest } from "../errors";
-import { showIncoming } from "../flows/incoming";
 import { showPayment } from "../flows/payments";
 import type { Services } from "../services";
 import { field, limit, readBody } from "./http";
@@ -59,13 +58,14 @@ export function moneyRoutes({ chain, recipients, payments, incomings, links, tes
           usdc: field.usdc,
           sats: field.sats,
           note: field.note,
+          locked: z.boolean().optional(),
           drill: field.drill,
         }),
       );
       drillsOnlyInTests(request.drill);
-      return c.json(showIncoming(await incomings.create(request)), 201);
+      return c.json(incomings.show(await incomings.create(request)), 201);
     })
-    .get("/invoices/:hash", (c) => c.json(showIncoming(incomings.get(c.req.param("hash")))))
+    .get("/invoices/:hash", (c) => c.json(incomings.show(incomings.get(c.req.param("hash")))))
 
     .get("/links/:id", (c) => c.json(links.view(c.req.param("id"))))
     .post("/links/:id/invoices", limit(60), async (c) => {
@@ -77,6 +77,6 @@ export function moneyRoutes({ chain, recipients, payments, incomings, links, tes
         note: link.title,
         linkId: link.id,
       });
-      return c.json(showIncoming(row), 201);
+      return c.json(incomings.show(row), 201);
     });
 }

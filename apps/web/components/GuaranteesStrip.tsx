@@ -25,8 +25,8 @@ const GUARANTEES = [
   },
   {
     index: "03",
-    title: "Cheating costs more than it pays",
-    body: <>If a provider takes a Lightning payment and keeps it, its own signed invoice is the evidence. You collect what you were owed plus 10% from its deposit.</>,
+    title: "A theft leaves proof",
+    body: <>If a provider keeps a Lightning payment that was meant for you, the payer&rsquo;s receipt proves it. It opens the lock with your dollars, or gets you what you were owed plus 10% from the provider&rsquo;s deposit.</>,
   },
   {
     index: "04",

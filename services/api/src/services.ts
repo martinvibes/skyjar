@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import type { Config } from "./config";
 import { Incomings } from "./flows/incoming";
+import { Locks } from "./flows/locks";
 import { Payments } from "./flows/payments";
 import { Recipients } from "./flows/recipients";
 import { LightningNode } from "./lightning/node";
@@ -21,7 +22,7 @@ export type Services = ReturnType<typeof createServices>;
 
 /** Build every part of the server. Nothing runs until `run` is called. */
 export function createServices(config: Config) {
-  const store = new Store(config.database);
+  const store = new Store(config.database, config.deployment.contract);
   const chain = new Chain(config.deployment, config.providerSecret);
   const wallets = new Wallets(chain, config.issuerSecret);
   const node = new LightningNode(config.lightning);
@@ -42,7 +43,8 @@ export function createServices(config: Config) {
     testNode && new Liquidity(node, testNode, { peer: config.testWallet!.peer, bitcoindUrl: config.bitcoindUrl });
 
   const recipients = new Recipients(config.domain, store, chain, provider, names, links, testNode);
-  const incomings = new Incomings(config, store, chain, node, provider, wallets, rates);
+  const locks = new Locks(config, store, chain, provider);
+  const incomings = new Incomings(config, store, chain, node, provider, wallets, rates, locks);
   const payments = new Payments(config, store, chain, node, provider, recipients, rates, incomings);
 
   async function run(): Promise<void> {
@@ -51,6 +53,7 @@ export function createServices(config: Config) {
     console.log(`provider: ready as ${chain.address}`);
     every(10_000, "provider", () => provider.tend());
     every(1_000, "payments", () => payments.flow.tick());
+    every(1_000, "locks", () => locks.flow.tick());
     every(1_000, "incoming", async () => {
       await incomings.watchNode();
       incomings.flow.tick();

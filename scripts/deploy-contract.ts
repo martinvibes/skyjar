@@ -48,6 +48,7 @@ const deployment: Deployment = {
   contract: String(contract),
   token,
   issuer: issuer.publicKey(),
+  provider: provider.publicKey(),
 };
 const output = resolve(ROOT, process.argv[2] ?? ".data/deployment.json");
 mkdirSync(dirname(output), { recursive: true });

@@ -79,6 +79,14 @@ GET  /v1/payments/:id         → { "state": "locked" … "paid" … "settled", 
         <p>
           Give the amount as <code>usdc</code>, <code>sats</code> or, for a phone, <code>ngn</code>. Leave it out if the invoice already says it.
         </p>
+
+        <h2>Get paid in one</h2>
+        <pre>{`POST /v1/invoices             { "receiver": "G…", "usdc": "3", "locked": true }
+                              → { "invoice": "lnbcrt…", "lock": { "until", "tx" }, … }`}</pre>
+        <p>
+          The answer comes once the contract holds the USDC. Without <code>locked</code> it comes at once and has <code>terms</code>, which you need to
+          take the money from the deposit of a provider that cheats.
+        </p>
       </div>
 
       <div className="docs-prose mt-8">

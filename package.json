@@ -1,6 +1,6 @@
 {
   "name": "skyjar",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Pay anyone on Lightning from USDC on Stellar, and get paid in USDC from any Lightning wallet.",
   "license": "MIT",

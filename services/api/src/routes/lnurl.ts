@@ -1,5 +1,5 @@
 import { StrKey } from "@stellar/stellar-sdk";
-import { fromStroops, msatFor, promiseTerms, SkyjarError, STROOPS_PER_USDC } from "@skyjar/sdk";
+import { fromStroops, msatFor, plainTerms, promiseTerms, SkyjarError, STROOPS_PER_USDC, stroopsFor } from "@skyjar/sdk";
 import { Hono, type Context } from "hono";
 import { badRequest, conflict, notFound } from "../errors";
 import { LEAST_NGN, MOST_NGN, readPhone } from "../flows/airtime";
@@ -31,12 +31,7 @@ export function lnurlRoutes({ config, chain, provider, names, rates, wallets, in
   /** What the invoice commits to. Has to come out the same both times. */
   function termsFor(name: string, rate: bigint): string {
     const who = whoIs(name);
-    if (who.phone) {
-      return JSON.stringify([
-        ["text/plain", `Airtime for ${who.phone.number}`],
-        ["text/identifier", identifier(name)],
-      ]);
-    }
+    if (who.phone) return plainTerms(`Airtime for ${who.phone.number}`, identifier(name));
     const promised = { contract: chain.deployment.contract, receiver: who.address, msatPerUsdc: rate };
     return promiseTerms(`Pay ${name} on Skyjar`, promised, identifier(name));
   }
@@ -90,6 +85,7 @@ export function lnurlRoutes({ config, chain, provider, names, rates, wallets, in
           : await incomings.issue({
               receiver: who.address,
               msat,
+              amount: stroopsFor(BigInt(msat), BigInt(rate)),
               terms,
               note: c.req.query("comment")?.slice(0, LONGEST_NOTE) ?? "",
             });

@@ -36,8 +36,15 @@ export default function Trust() {
                 <td>You wait until the deadline, at most 48 hours. Then you get them back, with its bond on top.</td>
               </tr>
               <tr>
-                <td>Keep a Lightning payment that was meant for you</td>
-                <td>The payer&rsquo;s receipt gets you what you were owed and a tenth more, as long as its deposit lasts.</td>
+                <td>Keep a Lightning payment that was meant for you, on a locked invoice</td>
+                <td>The payer&rsquo;s receipt opens the lock, and the USDC in it is yours. Nobody else can empty it before the deadline.</td>
+              </tr>
+              <tr>
+                <td>Keep one from a link, a Lightning address, or an invoice made right away</td>
+                <td>
+                  The payer&rsquo;s receipt gets you what you were owed and a tenth more, <strong>as long as its deposit lasts</strong>. A provider that
+                  robs many people at once can empty the deposit before they do.
+                </td>
               </tr>
               <tr>
                 <td>Say it sent airtime when it did not</td>
@@ -46,8 +53,8 @@ export default function Trust() {
                 </td>
               </tr>
               <tr>
-                <td>Leave with its deposit</td>
-                <td>It has to give seven days&rsquo; notice, which everyone can see on Stellar.</td>
+                <td>Take its deposit out and leave</td>
+                <td>It has to give seven days&rsquo; notice, which everyone can see on Stellar. The app stops relying on that deposit a day before the end.</td>
               </tr>
             </tbody>
           </table>
@@ -70,7 +77,8 @@ export default function Trust() {
           </li>
           <li>
             <strong>It can&rsquo;t change who an invoice is for.</strong> A provider signs every invoice together with the account that gets the money.
-            Your browser has the contract read that signature before it shows you your invoice, and before it pays one of somebody else on Skyjar.
+            Your browser has the contract read that signature, or finds the lock on Stellar, before it shows you your invoice, and before it pays one of
+            somebody else on Skyjar.
           </li>
           <li>
             <strong>It sets the price.</strong> It takes the middle of three exchanges and adds 0.5%. You see the result before you sign, and exactly
@@ -84,7 +92,7 @@ export default function Trust() {
         <h2>The contract</h2>
         <p>
           It has no admin and no upgrade function, so nobody can change the rules, and nobody can fix them either. A mistake in it would mean a new
-          contract. It has <a href={sourceUrl("contracts/skyjar/src/test")}>44 tests</a>, one of which makes hundreds of random calls and checks that
+          contract. It has <a href={sourceUrl("contracts/skyjar/src/test")}>53 tests</a>, one of which makes hundreds of random calls and checks that
           the books still balance. It has not been audited.
         </p>
 
@@ -105,7 +113,7 @@ export default function Trust() {
       <div className="mt-10">
         <Callout label="In more detail">
           <a href={sourceUrl("docs/THREATS.md")}>docs/THREATS.md</a> goes through the attacks one by one, with the test for each, and lists the holes
-          we found in our own first version.
+          we found in our own earlier versions.
         </Callout>
       </div>
 

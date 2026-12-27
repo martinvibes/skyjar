@@ -20,7 +20,7 @@ const OUT: Method[] = [
 const IN: Method[] = [
   ["deliver", "Provider", "Pay a receiver, and write it down"],
   ["claim_unpaid", "Nobody", "Show that a provider kept a payment: its deposit pays, with a tenth on top"],
-  ["lock", "Funder", "Hold USDC for whoever knows a secret"],
+  ["lock", "Funder", "Hold USDC for one receiver until somebody shows a secret"],
   ["claim_lock", "Nobody", "Show the secret before the deadline: the receiver is paid"],
   ["return_lock", "Nobody", "After the deadline: the funder gets it back"],
 ];
@@ -34,7 +34,7 @@ const ORDERS: Method[] = [
 
 const PROVIDERS: Method[] = [
   ["join", "Provider", "Leave a deposit, and prove which Lightning node is yours"],
-  ["top_up", "Provider", "Add to the deposit"],
+  ["top_up", "Provider", "Add to the deposit, and take back a notice"],
   ["leave", "Provider", "Give seven days' notice"],
   ["withdraw", "Provider", "Take the deposit after the notice"],
   ["collect", "Nobody", "Send an account the USDC that could not reach it before"],
@@ -83,14 +83,14 @@ export default function ContractPage() {
             </tbody>
           </table>
         </div>
-        <p>To check that the code on GitHub is the code that runs, build it and compare the two hashes:</p>
-        <pre>{`cd contracts
-stellar contract build --package skyjar
+        <p>To check that the code on GitHub is the code that runs, build it with Docker and compare the two hashes:</p>
+        <pre>{`docker build --output contracts/target/official contracts
 stellar contract fetch --network testnet --out-file live.wasm \\
   --id ${DEPLOYMENT.contract}
-shasum -a 256 live.wasm target/wasm32v1-none/release/skyjar.wasm`}</pre>
+shasum -a 256 live.wasm contracts/target/official/skyjar.wasm`}</pre>
         <p>
-          Both tools write their version into the file, so use version 27.0.0 of the Stellar CLI. The repository picks the right Rust by itself.
+          The container has fixed versions of Rust and the Stellar CLI. A build outside of it does the same thing, but the compiler can put the functions
+          in another order on another kind of computer, and then the hashes differ.
         </p>
 
         <h2>Money out</h2>
@@ -120,7 +120,7 @@ shasum -a 256 live.wasm target/wasm32v1-none/release/skyjar.wasm`}</pre>
 
         <h2>Numbers</h2>
         <ul>
-          <li>A deadline is at least 60 seconds away. This app uses 48 hours, and 75 seconds for the drill.</li>
+          <li>A deadline is between 60 seconds and 30 days away. This app uses 48 hours, and 75 seconds for the drill.</li>
           <li>A provider that keeps a payment owes a tenth more than it kept.</li>
           <li>Notice before a deposit can be taken out: seven days.</li>
           <li>

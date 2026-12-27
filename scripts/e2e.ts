@@ -47,7 +47,7 @@ const stories: Record<string, () => Promise<void>> = {
     assert.equal(payment.state, "settled", payment.problem ?? "");
     assert.equal(before - (await ada.balance()), toStroops(payment.amount), "exactly the shown amount left the wallet");
     assert.equal(toHex(sha256(fromHex(payment.preimage!))), payment.hash, "the receipt opens the invoice");
-    const record = await ada.contract.payment(payment.hash!);
+    const record = await ada.contract.payment(payment.provider!, payment.hash!);
     assert.equal(record?.state, "settled");
     assert.equal(record?.payer, ada.address);
     await assert.rejects(ada.prepare({ to: invoice }), /already being paid, or was paid/, "and it cannot be paid twice");
@@ -131,6 +131,38 @@ const stories: Record<string, () => Promise<void>> = {
     const payment = await ada.pay({ to: "shop", usdc: "5", drill: true }, { most: "5.1" });
     assert.equal(payment.state, "refunded");
     assert.equal((await ada.balance()) - before, toStroops(payment.bond), "ahead by exactly the bond");
+  },
+
+  async "locks the USDC before anyone pays, and the receipt sets it free"() {
+    const ben = await newPerson();
+    const before = await ben.balance();
+    const asked = await ben.receive({ usdc: "2", note: "Locked", locked: true });
+    const { nodeId } = await ben.contract.invoice(asked.invoice);
+    const provider = (await ben.contract.providerOf(nodeId))!;
+    const lock = await ben.contract.lock(provider, asked.hash);
+    assert.equal(lock?.state, "open", "the contract has the money before Ben shows the invoice to anyone");
+    assert.equal(lock?.receiver, ben.address);
+    assert.equal(lock?.amount, toStroops("2"));
+
+    const paid = await paidByTestWallet(ben, asked);
+    assert.equal(paid.state, "settled", paid.problem ?? "");
+    assert.equal((await ben.balance()) - before, toStroops("2"));
+    assert.equal(await ben.contract.receipt(asked.hash), paid.preimage, "the receipt is on Stellar for everyone to see");
+  },
+
+  async "pays out of the lock when a provider keeps a locked payment"() {
+    const ben = await newPerson();
+    const before = await ben.balance();
+    const asked = await ben.receive({ usdc: "2", note: "Cheat me", locked: true, drill: true });
+    const { preimage: receipt } = await ben.sandbox.pay(asked);
+    assert.ok(receipt, "whoever paid has the receipt");
+    assert.equal(await ben.balance(), before, "Ben got nothing");
+
+    const { nodeId } = await ben.contract.invoice(asked.invoice);
+    const provider = (await ben.contract.providerOf(nodeId))!;
+    await (await Courier.hire(deployment)).send(calls.claimLock(deployment, provider, receipt));
+    assert.equal((await ben.balance()) - before, toStroops("2"));
+    assert.equal((await ben.follow(asked)).state, "made_good");
   },
 
   async "makes a provider that keeps the money pay a tenth extra"() {

@@ -47,7 +47,7 @@ payment.preimage;              // the receipt`}</pre>
         </p>
 
         <h2>Get paid</h2>
-        <pre>{`const asked = await skyjar.receive({ usdc: "3", note: "Logo design" });
+        <pre>{`const asked = await skyjar.receive({ usdc: "3", note: "Logo design", locked: true });
 asked.invoice;                 // any Lightning wallet can pay this
 
 const paid = await skyjar.follow(asked);
@@ -56,6 +56,10 @@ paid.state;                    // "settled": the USDC is in your wallet
 await skyjar.signIn();         // for your name, your links and your history
 const link = await skyjar.createLink({ title: "Logo design", usdc: "3", once: true });
 link.url;                      // a page to send to your customer`}</pre>
+        <p>
+          With <code>locked</code>, the SDK waits until the contract holds your USDC and checks that before it gives you the invoice. Without it the
+          invoice comes at once, and the provider&rsquo;s deposit stands behind it. <Link href="/docs/money-in">Getting paid</Link> compares the two.
+        </p>
 
         <h2>Give a program a wallet</h2>
         <p>
@@ -92,12 +96,14 @@ agent.left;                    // what the agent may still spend today`}</pre>
         </p>
         <pre>{`import { calls, Courier } from "@skyjar/sdk";
 
-await skyjar.contract.payment(payment.hash);   // what the contract knows
+await skyjar.contract.payment(provider, hash);   // what the contract knows
 
 const courier = await Courier.hire(TESTNET);
 // After a missed deadline:
-await courier.send(calls.refundPayment(TESTNET, hash));
-// After a theft:
+await courier.send(calls.refundPayment(TESTNET, provider, hash));
+// After a theft, on a locked invoice:
+await courier.send(calls.claimLock(TESTNET, provider, receipt));
+// After a theft, on any other:
 await courier.send(calls.claimUnpaid(TESTNET, invoice, receipt, terms));`}</pre>
 
         <h2>Your own way to sign</h2>
@@ -107,7 +113,7 @@ await courier.send(calls.claimUnpaid(TESTNET, invoice, receipt, terms));`}</pre>
         </p>
         <p>
           Before it signs, the SDK rebuilds the contract call from the payment you were shown and compares it with what the server sent. If they
-          differ in anything, it refuses. It also refuses an invoice that a provider did not sign for you, or that no deposit covers. The
+          differ in anything, it refuses. It also refuses an invoice that a provider did not sign for you, or that neither a lock nor a deposit covers. The
           contract&rsquo;s address is part of the SDK, so a server can&rsquo;t send you to another one.
         </p>
       </div>

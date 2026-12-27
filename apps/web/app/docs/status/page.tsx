@@ -24,6 +24,7 @@ export default function StatusPage() {
             Paying Lightning invoices and addresses from USDC, the refund when that fails, and the bond when the provider goes quiet.
           </li>
           <li>Being paid in USDC through an invoice, a payment link or your own Lightning address.</li>
+          <li>Invoices whose USDC is locked in the contract for you before anyone pays.</li>
           <li>
             Taking a cheating provider&rsquo;s deposit. The theft is staged, and the claim is real: the contract has no idea that it is a
             demonstration.
@@ -62,10 +63,6 @@ export default function StatusPage() {
             dollars on a network it works with. <Link href="/cash-out">Cash out</Link> shows how that will go. No code pays out today.
           </li>
           <li>
-            <strong>Receiving with your own secret</strong>, so that the provider never has the chance to keep a payment. The contract can do it. The
-            app can&rsquo;t yet.
-          </li>
-          <li>
             <strong>More than one provider.</strong> The contract takes any number. The app and the API only know one.
           </li>
           <li>
@@ -76,7 +73,7 @@ export default function StatusPage() {
 
       <div className="mt-10 space-y-4">
         <Callout label="Not audited" signal>
-          Don&rsquo;t put real money behind this code. We found and fixed serious mistakes in our own first version of the contract, and wrote down what
+          Don&rsquo;t put real money behind this code. We found and fixed serious mistakes in our own earlier versions of the contract, and wrote down what
           they were in <a href={sourceUrl("docs/THREATS.md")}>docs/THREATS.md</a>.
         </Callout>
         <Callout label="Where this design comes from">

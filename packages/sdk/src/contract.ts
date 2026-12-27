@@ -48,6 +48,8 @@ export interface OrderRecord {
 }
 
 export interface InvoiceRecord {
+  /** What the node signed. Two invoices can share a payment hash, but never this. */
+  id: string;
   paymentHash: string;
   /** 0 when the invoice leaves the amount open. */
   msat: bigint;
@@ -79,16 +81,25 @@ export class ContractReader {
     return this.view<string | null>("provider_of", arg.hash(nodeId));
   }
 
-  payment(paymentHash: string): Promise<PaymentRecord | null> {
-    return this.escrow("get_payment", arg.hash(paymentHash), (raw) => ({
+  payment(provider: string, paymentHash: string): Promise<PaymentRecord | null> {
+    return this.escrow("get_payment", [arg.address(provider), arg.hash(paymentHash)], (raw) => ({
       payer: text(raw.payer),
       provider: text(raw.provider),
       msat: big(raw.msat),
     }));
   }
 
-  order(id: bigint): Promise<OrderRecord | null> {
-    return this.escrow("get_order", arg.number(id), (raw) => ({ payer: text(raw.payer), seller: text(raw.seller) }));
+  order(seller: string, id: bigint): Promise<OrderRecord | null> {
+    return this.escrow("get_order", [arg.address(seller), arg.number(id)], (raw) => ({
+      payer: text(raw.payer),
+      seller: text(raw.seller),
+    }));
+  }
+
+  /** The secret behind a payment hash, once anyone has shown it to the contract. */
+  async receipt(paymentHash: string): Promise<string | null> {
+    const found = await this.view<Uint8Array | null>("get_receipt", arg.hash(paymentHash));
+    return found && toHex(found);
   }
 
   async lock(funder: string, hash: string): Promise<LockRecord | null> {
@@ -103,8 +114,9 @@ export class ContractReader {
     );
   }
 
-  async delivery(provider: string, paymentHash: string): Promise<DeliveryRecord | null> {
-    const found = await this.view<Raw | null>("get_delivery", arg.address(provider), arg.hash(paymentHash));
+  /** What was paid out for one invoice, by the node that signed it. */
+  async delivery({ nodeId, id }: Pick<InvoiceRecord, "nodeId" | "id">): Promise<DeliveryRecord | null> {
+    const found = await this.view<Raw | null>("get_delivery", arg.hash(nodeId), arg.hash(id));
     return found && { receiver: text(found.receiver), amount: big(found.amount) };
   }
 
@@ -112,6 +124,7 @@ export class ContractReader {
   async invoice(invoice: string): Promise<InvoiceRecord> {
     const info = await this.view<Raw>("parse_invoice", arg.text(invoice));
     return {
+      id: hex(info.id),
       paymentHash: hex(info.payment_hash),
       msat: big(info.msat),
       nodeId: hex(info.node_pubkey),
@@ -138,8 +151,8 @@ export class ContractReader {
     }
   }
 
-  private async escrow<Extra>(method: string, key: xdr.ScVal, extra: (raw: Raw) => Extra) {
-    const found = await this.view<Raw | null>(method, key);
+  private async escrow<Extra>(method: string, key: xdr.ScVal[], extra: (raw: Raw) => Extra) {
+    const found = await this.view<Raw | null>(method, ...key);
     return (
       found && {
         ...extra(found),

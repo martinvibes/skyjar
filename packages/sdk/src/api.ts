@@ -140,8 +140,17 @@ export interface Incoming {
   amount: string;
   msat: number;
   invoice: string;
-  /** What the provider signed, which `claimUnpaid` holds it to. */
+  /** What the provider signed. In an instant invoice, `claimUnpaid` holds it to this. */
   terms: string;
+  /**
+   * Set when the contract already holds the USDC for the receiver. The payer's
+   * receipt releases it, so nobody has to be trusted to send it.
+   */
+  lock: {
+    /** Unix seconds. After this the USDC goes back to the provider. */
+    until: number;
+    tx: string;
+  } | null;
   expiresAt: number;
   /** The receipt, once the receiver has been paid over Lightning. */
   preimage: string | null;
@@ -158,6 +167,8 @@ export interface InvoiceRequest {
   usdc?: string;
   sats?: number;
   note?: string;
+  /** Have the USDC locked in the contract before anyone is asked to pay. Takes a few seconds longer. */
+  locked?: boolean;
   /** Test networks only: the provider keeps the money. */
   drill?: boolean;
 }

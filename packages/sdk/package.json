@@ -1,6 +1,6 @@
 {
   "name": "@skyjar/sdk",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Pay Lightning invoices from USDC on Stellar, get paid in USDC over Lightning, and check every receipt yourself.",
   "license": "MIT",
   "type": "module",
