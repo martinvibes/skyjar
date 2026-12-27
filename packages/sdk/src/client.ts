@@ -22,7 +22,7 @@ import { SkyjarError } from "./errors";
 import { toStroops } from "./money";
 import { signCall, type Signer } from "./signer";
 
-const POLL_MS = 1_000;
+const POLL_MS = 500;
 /** How long to keep asking a server that does not answer. */
 const PATIENCE_MS = 120_000;
 

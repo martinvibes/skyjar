@@ -9,7 +9,7 @@ export interface Submitted {
   value: unknown;
 }
 
-const POLL_MS = 1_000;
+const POLL_MS = 500;
 /** Trying something out needs a source account but not a real one. */
 const NOBODY = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 
