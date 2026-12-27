@@ -2,12 +2,15 @@
 
 import { toStroops, type Incoming, type Payment } from "@skyjar/sdk";
 import type { Tone } from "@/components/Tag";
-import type { ActionResult } from "@/lib/action";
-import { naira, usdc } from "@/lib/format";
-import { explore } from "@/lib/skyjar";
+import type { IconName } from "@/components/ui/Icon";
+import type { Notice } from "@/components/ui/toast";
+import { naira, sats, usdc, usdcOf } from "@/lib/format";
 
-// What each state of a payment is called on screen. The states themselves are
-// explained in packages/sdk/src/api.ts.
+// What a payment is called on screen, at every point of its life. The states
+// themselves are explained in packages/sdk/src/api.ts.
+
+/** Money that went out, or money that came in. */
+export type Transfer = Payment | Incoming;
 
 export type Word = {
   text: string;
@@ -21,34 +24,144 @@ const GOING_OUT: Record<Payment["state"], Word> = {
   submitted: { text: "Locking", tone: "wait" },
   locked: { text: "Locked", tone: "wait" },
   paying: { text: "On its way", tone: "wait" },
-  paid: { text: "Unlocking", tone: "wait" },
+  paid: { text: "Paid", tone: "ok" },
   settled: { text: "Paid", tone: "ok" },
   cancelling: { text: "Coming back", tone: "wait" },
   refunding: { text: "Coming back", tone: "wait" },
-  refunded: { text: "Refunded", tone: "info", moved: false },
+  refunded: { text: "Came back", tone: "info", moved: false },
   failed: { text: "Not sent", tone: "stop", moved: false },
 };
 
 const COMING_IN: Record<Incoming["state"], Word> = {
-  waiting: { text: "Waiting", tone: "wait", moved: false },
+  waiting: { text: "Waiting", tone: "neutral", moved: false },
   held: { text: "Arriving", tone: "wait" },
   delivered: { text: "Received", tone: "ok" },
   settled: { text: "Received", tone: "ok" },
   returning: { text: "Going back", tone: "wait" },
   returned: { text: "Sent back", tone: "neutral", moved: false },
   expired: { text: "Expired", tone: "neutral", moved: false },
-  kept: { text: "Kept by provider", tone: "stop", moved: false },
+  kept: { text: "Kept by the provider", tone: "stop", moved: false },
   made_good: { text: "Made good", tone: "ok" },
 };
 
-export function wordFor(record: Payment | Incoming): Word {
-  return record.type === "payment" ? GOING_OUT[record.state] : COMING_IN[record.state];
+export function wordFor(transfer: Transfer): Word {
+  return transfer.type === "payment" ? GOING_OUT[transfer.state] : COMING_IN[transfer.state];
 }
 
+/** Over, as far as people are concerned. What may still follow is the contract
+ *  paying the provider back, and nobody has to wait for that. */
+const ENDED: ReadonlySet<string> = new Set<Transfer["state"]>([
+  "paid",
+  "settled",
+  "refunded",
+  "failed",
+  "delivered",
+  "returned",
+  "expired",
+  "kept",
+  "made_good",
+]);
+
+export const hasEnded = ({ state }: { state: string }): boolean => ENDED.has(state);
+
+/** Something is happening to it right now. An invoice nobody has paid yet can wait. */
+export const isMoving = (transfer: Transfer): boolean => !hasEnded(transfer) && transfer.state !== "waiting";
+
+export const idOf = (transfer: Transfer): string => (transfer.type === "payment" ? transfer.id : transfer.hash);
+
 /** What a payment moved, in stroops. A deposit that has to pay for a theft pays a tenth extra. A lock pays what is in it. */
-export function movedBy(record: Payment | Incoming): bigint {
-  const stroops = toStroops(record.amount);
-  return record.type === "incoming" && record.state === "made_good" && !record.lock ? stroops + stroops / 10n : stroops;
+export function movedBy(transfer: Transfer): bigint {
+  const stroops = toStroops(transfer.amount);
+  return transfer.type === "incoming" && transfer.state === "made_good" && !transfer.lock ? stroops + stroops / 10n : stroops;
+}
+
+/** Where a payment stands: one line to read, and one to understand it. */
+export type Story = { title: string; note: string };
+
+/** The story of money that went out, told to the person who sent it. */
+export function storyOfPayment({ state, kind, recipient, amount, bond, msat, airtime, drill, problem }: Payment): Story {
+  const dollars = `${usdc(amount)} USDC`;
+  switch (state) {
+    case "signing":
+      return { title: "Waiting for your signature", note: `It allows ${dollars} for this one payment, and nothing else.` };
+    case "submitted":
+      if (kind === "usdc") return { title: "Sending your dollars", note: `${dollars}, straight to ${recipient}.` };
+      return { title: "Locking your dollars", note: `A contract holds your ${usdc(amount)}, and ${usdc(bond)} of the provider's own money next to it.` };
+    case "locked":
+    case "paying":
+      if (drill) return { title: "Locked, and nothing happens", note: "The provider ignores you, as it was told to. When its time is up, everything goes to you." };
+      if (airtime) return { title: "Topping up the phone", note: `Your dollars stay locked until ${airtime.phone} has its airtime.` };
+      return { title: state === "locked" ? "Locked. Now the provider pays" : "Paying over Lightning", note: "The provider spends its own money first. Only the receipt gets it yours." };
+    case "paid":
+    case "settled":
+      if (airtime) return { title: `${naira(airtime.ngn)} of airtime sent`, note: `${airtime.phone} has it. You paid ${dollars}.` };
+      return { title: "Paid", note: `${recipient} got ${kind === "usdc" ? dollars : `${sats(msat ?? 0)} sats`}.` };
+    case "cancelling":
+      return { title: "It could not be paid", note: "Your dollars are on their way back to you." };
+    case "refunding":
+      return { title: "Time is up", note: "The contract is handing everything over to you." };
+    case "refunded":
+      if (drill) return { title: `You got ${usdcOf(toStroops(amount) + toStroops(bond))} USDC`, note: `Your ${usdc(amount)} came back, and ${usdc(bond)} of the provider's own money came with it.` };
+      return { title: "Your dollars are back", note: `${problem ?? "It could not be paid."} It cost you nothing.` };
+    case "failed":
+      return { title: "Not sent", note: `${problem ?? "Stellar refused the payment."} No money moved.` };
+  }
+}
+
+/** The story of money that comes in. It is told to the receiver, or to whoever
+ *  pays when `receiver` names someone else. */
+export function storyOfIncoming(incoming: Incoming, receiver?: string): Story {
+  const { state, amount, msat, lock, preimage, problem } = incoming;
+  const dollars = `${usdc(amount)} USDC`;
+  switch (state) {
+    case "waiting":
+      return { title: "Waiting to be paid", note: "The code works for whoever scans it first." };
+    case "held":
+      return { title: "The bitcoin is here", note: `It stays on hold until the ${dollars} ${lock ? "are out of the lock" : "are delivered"}.` };
+    case "delivered":
+    case "settled":
+      if (receiver) return { title: "Paid", note: `${receiver} got ${dollars}. Your wallet keeps the receipt.` };
+      return { title: `You got ${dollars}`, note: preimage === null && state === "settled" ? "Straight from another Skyjar wallet." : `Someone sent ${sats(msat)} sats, and you got dollars.` };
+    case "returning":
+      return { title: "The payment is going back", note: problem ?? "The dollars could not be delivered, so the bitcoin goes back to whoever sent it." };
+    case "returned":
+      return { title: "The payment went back", note: problem ?? "The dollars could not be delivered, so whoever paid has their bitcoin again." };
+    case "expired":
+      return { title: "Nobody paid in time", note: "This code no longer works. A new one takes a second." };
+    case "kept":
+      return { title: "Stolen", note: `The provider took the bitcoin and kept your ${dollars}. Whoever paid has the receipt.` };
+    case "made_good":
+      return {
+        title: `You got ${usdcOf(movedBy(incoming))} USDC`,
+        note: lock ? "The receipt opened the lock." : "Everything you were owed and a tenth on top, out of the provider's deposit.",
+      };
+  }
+}
+
+/** The story of a transfer, told to whoever has this address. */
+export function storyOf(transfer: Transfer, address: string): Story {
+  if (transfer.type === "incoming") return storyOfIncoming(transfer);
+  if (transfer.payer !== address) return { title: `You got ${usdc(transfer.amount)} USDC`, note: "Straight from another Skyjar wallet." };
+  return storyOfPayment(transfer);
+}
+
+/** The same as news, for the corner of the screen. */
+export function newsOf(transfer: Transfer, address: string): { kind: "success" | "problem" | "info"; notice: Notice } | null {
+  if (transfer.state === "expired") return null;
+  const { tone } = wordFor(transfer);
+  const good = tone === "ok" || (transfer.type === "payment" && transfer.drill && transfer.state === "refunded");
+  return { kind: good ? "success" : tone === "stop" ? "problem" : "info", notice: storyOf(transfer, address) };
+}
+
+/** One line of the activity: who or what for, how, and which way it went. */
+export function lineOf(transfer: Transfer, address: string): { title: string; how: string; icon: IconName; sign: "+" | "−" } {
+  if (transfer.type === "incoming") {
+    const direct = transfer.preimage === null && transfer.state === "settled";
+    return { title: transfer.note || "Someone paid you", how: direct ? "From a Skyjar wallet" : "Over Lightning", icon: "in", sign: "+" };
+  }
+  if (transfer.payer !== address) return { title: "Someone paid you", how: "From a Skyjar wallet", icon: "in", sign: "+" };
+  const how = { lightning: "Over Lightning", usdc: "Straight in USDC", airtime: "Airtime" }[transfer.kind];
+  return { title: transfer.recipient, how, icon: transfer.kind === "airtime" ? "phone" : "out", sign: "−" };
 }
 
 /** Which Lightning the provider is on. Its node calls the networks what Bitcoin does. */
@@ -59,44 +172,4 @@ export function nameOfLightning(network: string): string {
     regtest: "A private test network",
   };
   return names[network] ?? network;
-}
-
-/** What is happening to a payment right now, in a sentence. */
-export function progressOf({ state, kind }: Payment): string {
-  switch (state) {
-    case "signing":
-      return "Waiting for your signature.";
-    case "submitted":
-      return kind === "usdc" ? "Stellar is moving your USDC." : "Stellar is locking your USDC in the contract.";
-    case "locked":
-      return kind === "airtime" ? "Locked. The provider is topping up the phone." : "Locked. The provider is paying over Lightning.";
-    case "paying":
-      return "Locked. The Lightning payment is on its way.";
-    case "paid":
-      return "Paid. The contract is checking the receipt.";
-    case "cancelling":
-      return "It could not be paid. Your USDC is on its way back.";
-    case "refunding":
-      return "The deadline passed. The contract is giving everything back.";
-    default:
-      return "Finished.";
-  }
-}
-
-/** How a payment ended, for the receipt in the corner. */
-export function endingOf(payment: Payment): ActionResult {
-  const { state, recipient, amount, bond, drill, airtime, problem, lockTx, endTx } = payment;
-  const links = [
-    ...(lockTx ? [{ label: payment.kind === "usdc" ? "Transfer" : "Lock", href: explore.tx(lockTx) }] : []),
-    ...(endTx ? [{ label: state === "refunded" ? "Refund" : "Settlement", href: explore.tx(endTx) }] : []),
-  ];
-  if (state === "settled" && airtime) {
-    return { ok: true, message: `${naira(airtime.ngn)} of airtime went to ${recipient} for ${usdc(amount)} USDC.`, links };
-  }
-  if (state === "settled") return { ok: true, message: `You paid ${recipient}. It cost ${usdc(amount)} USDC.`, links };
-  if (state === "refunded" && drill) {
-    return { ok: true, message: `You got your ${usdc(amount)} USDC back, and the provider's ${usdc(bond)} on top.`, links };
-  }
-  if (state === "refunded") return { ok: false, message: `${problem ?? "It could not be paid."} Your ${usdc(amount)} USDC is back.`, links };
-  return { ok: false, message: `${problem ?? "Stellar refused the payment."} No money moved.`, links };
 }

@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import { isFinal, type Incoming, type Skyjar } from "@skyjar/sdk";
 
-const LOOK_MS = 1_500;
+const LOOK_MS = 700;
 
 /** An invoice someone is waiting on, kept up to date until it is over. */
 export function useInvoice(skyjar: Skyjar) {
