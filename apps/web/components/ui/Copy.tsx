@@ -68,8 +68,8 @@ export function CopySign({ text, what, className = "" }: { text: string; what: s
 /** A long id, cut short, with the whole of it one press away. */
 export function CopyId({ id, what }: { id: string; what: string }) {
   return (
-    <span className="-my-1.5 -mr-1.5 inline-flex max-w-full items-center gap-1" title={id}>
-      <span className="truncate font-mono text-[13px]">{shortId(id)}</span>
+    <span className="-my-1.5 -mr-1.5 inline-flex items-center gap-1" title={id}>
+      <span className="whitespace-nowrap font-mono text-[13px]">{shortId(id)}</span>
       <CopySign text={id} what={what} />
     </span>
   );
