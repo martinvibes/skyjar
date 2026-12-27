@@ -6,44 +6,37 @@ import dynamic from "next/dynamic";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { SkyjarError, type Account, type Skyjar } from "@skyjar/sdk";
 import type { Privy } from "@/components/session/PrivyDoor";
+import { notify } from "@/components/ui/toast";
+import { explain } from "@/lib/explain";
 import { browserIdentity, hasBrowserKey } from "@/lib/session/browserKey";
 import { forget, recall, remember, type Identity } from "@/lib/session/identity";
 import { connect } from "@/lib/skyjar";
 
 const PrivyDoor = dynamic(() => import("@/components/session/PrivyDoor"), { ssr: false });
 
-const BALANCE_MS = 8_000;
-
-/** Someone with an open wallet. */
+/** Someone who is signed in. */
 export type Member = {
   account: Account;
   identity: Identity;
   /** Signs with this member's key, wherever that key is kept. */
   skyjar: Skyjar;
-  /** USDC in stroops. Null until Stellar has answered. */
-  balance: bigint | null;
+  /** Makes sure the account can hold USDC. It takes Stellar a few seconds, once
+   *  in the life of the account. After that, asking again costs nothing. */
+  open: () => Promise<void>;
+  /** Was signed in here before, and did not have to sign anything now. */
+  returning: boolean;
 };
 
-type Status =
-  /** Looking for someone who was here before. */
-  | "starting"
-  | "out"
-  /** Making the account ready and signing in. */
-  | "opening"
-  | "in";
-
 type Session = {
-  status: Status;
+  /** `starting` is looking for someone who was here before. */
+  status: "starting" | "out" | "entering" | "in";
   member: Member | null;
-  /** Why the last sign-in did not work. */
-  problem: string | null;
-  /** Null when this site has no Privy app. */
+  /** Null until Privy has loaded, and for good on a site without a Privy app. */
   privy: Privy | null;
   hasPrivy: boolean;
+  /** Sign someone in. Throws when that does not work. */
   enter: (identity: Identity) => Promise<void>;
   leave: () => Promise<void>;
-  /** Read the balance again. Call it after anything that moves money. */
-  refresh: () => Promise<void>;
   rename: (name: string) => Promise<Account>;
 };
 
@@ -58,10 +51,8 @@ export function useSession(): Session {
 /** Who is using the app, and the wallet that is theirs. Everyone gets their
  *  own: through Privy, a Stellar wallet they have, or a key in this browser. */
 export function SessionProvider({ privyAppId, children }: { privyAppId: string | null; children: React.ReactNode }) {
-  const [status, setStatus] = useState<Status>("starting");
-  const [member, setMember] = useState<Omit<Member, "balance"> | null>(null);
-  const [balance, setBalance] = useState<bigint | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [status, setStatus] = useState<Session["status"]>("starting");
+  const [member, setMember] = useState<Member | null>(null);
   const [privy, setPrivy] = useState<Privy | null>(null);
   /** Whoever is coming in or is in, so that the same person never comes in twice. */
   const current = useRef<string | null>(null);
@@ -70,91 +61,68 @@ export function SessionProvider({ privyAppId, children }: { privyAppId: string |
     const { address } = identity.signer;
     if (current.current === address) return;
     current.current = address;
-    setStatus("opening");
-    setProblem(null);
+    setStatus("entering");
     try {
-      const opened = await open(identity);
+      const next = await signIn(identity);
       if (current.current !== address) return;
-      remember(identity, opened.skyjar.token);
-      setBalance(null);
-      setMember({ identity, ...opened });
+      remember(identity, next.skyjar.token);
+      setMember(next);
       setStatus("in");
     } catch (error) {
       if (current.current !== address) return;
       current.current = null;
-      setProblem(error instanceof Error ? error.message : "Your wallet could not be opened. Try again.");
       setStatus("out");
+      throw error;
     }
   }, []);
+
+  /** For when nobody pressed anything, so nobody is waiting for the error. */
+  const enterQuietly = useCallback(
+    (identity: Identity) => enter(identity).catch((error: unknown) => void notify.problem(explain(error, "You could not be signed in"))),
+    [enter],
+  );
 
   // Someone who was here before comes straight back in.
   useEffect(() => {
     void (async () => {
       const last = recall();
-      if (last?.via === "browser" && hasBrowserKey()) return enter(browserIdentity());
+      if (last?.via === "browser" && hasBrowserKey()) return enterQuietly(browserIdentity());
       if (last?.via === "wallet" && last.walletId) {
         const { returningWallet } = await import("@/lib/session/wallets");
         const identity = await returningWallet(last.walletId, last.address);
-        if (identity) return enter(identity);
+        if (identity) return enterQuietly(identity);
       }
       // Privy decides for itself, below.
       if (!privyAppId || last?.via !== "privy") setStatus((now) => (now === "starting" ? "out" : now));
     })();
-  }, [enter, privyAppId]);
+  }, [enterQuietly, privyAppId]);
 
   useEffect(() => {
-    if (privy?.identity) void enter(privy.identity);
+    if (privy?.identity) void enterQuietly(privy.identity);
     else if (privy?.ready) setStatus((now) => (now === "starting" ? "out" : now));
-  }, [privy, enter]);
-
-  const skyjar = member?.skyjar;
-  const refresh = useCallback(async () => {
-    if (!skyjar) return;
-    const latest = await skyjar.balance().catch(() => null);
-    if (latest !== null && current.current === skyjar.address) setBalance(latest);
-  }, [skyjar]);
-
-  useEffect(() => {
-    void refresh();
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") void refresh();
-    }, BALANCE_MS);
-    return () => clearInterval(timer);
-  }, [refresh]);
+  }, [privy, enterQuietly]);
 
   const leave = useCallback(async () => {
     current.current = null;
     forget();
     setMember(null);
-    setBalance(null);
-    setProblem(null);
     setStatus("out");
     if (privy?.identity) await privy.logout();
   }, [privy]);
 
   const rename = useCallback(
     async (name: string) => {
-      if (!skyjar) throw new Error("Sign in first.");
-      const account = await skyjar.setName(name);
+      if (!member) throw new Error("Sign in first.");
+      const account = await member.skyjar.setName(name);
       setMember((now) => now && { ...now, account });
       return account;
     },
-    [skyjar],
+    [member],
   );
 
   const session = useMemo<Session>(
-    () => ({
-      status,
-      member: member && { ...member, balance },
-      problem: problem ?? privy?.problem ?? null,
-      privy,
-      hasPrivy: privyAppId !== null,
-      enter,
-      leave,
-      refresh,
-      rename,
-    }),
-    [status, member, balance, problem, privy, privyAppId, enter, leave, refresh, rename],
+    () => ({ status, member, privy, hasPrivy: privyAppId !== null, enter, leave, rename }),
+    [status, member, privy, privyAppId, enter, leave, rename],
   );
 
   return (
@@ -165,19 +133,39 @@ export function SessionProvider({ privyAppId, children }: { privyAppId: string |
   );
 }
 
-/** Get someone's account ready and sign them in. Asks for signatures only if
- *  the last visit's session is gone. */
-async function open({ signer }: Identity): Promise<{ skyjar: Skyjar; account: Account }> {
+/** Asks for a signature only if the session of the last visit is gone. */
+async function signIn(identity: Identity): Promise<Member> {
   const last = recall();
-  const skyjar = connect(signer, last?.address === signer.address ? last.token : undefined);
-  if (skyjar.token) {
-    try {
-      return { skyjar, account: await skyjar.account() };
-    } catch (error) {
-      if (!(error instanceof SkyjarError && error.status === 401)) throw error;
-      skyjar.token = undefined;
-    }
+  const skyjar = connect(identity.signer, last?.address === identity.signer.address ? last.token : undefined);
+  const open = opener(skyjar);
+  const known = skyjar.token ? await accountOf(skyjar) : null;
+  if (known) return { identity, skyjar, open, account: known, returning: true };
+
+  const account = await skyjar.signIn();
+  // A wallet app asks its owner about each signature. Get both over with now.
+  if (identity.via === "wallet") await open();
+  return { identity, skyjar, open, account, returning: false };
+}
+
+/** Whose session this still is, or null when it has run out. */
+async function accountOf(skyjar: Skyjar): Promise<Account | null> {
+  try {
+    return await skyjar.account();
+  } catch (error) {
+    if (!(error instanceof SkyjarError && error.status === 401)) throw error;
+    skyjar.token = undefined;
+    return null;
   }
-  await skyjar.openWallet();
-  return { skyjar, account: await skyjar.signIn() };
+}
+
+/** Opens the account once, however many ask. A try that failed can be made again. */
+function opener(skyjar: Skyjar): () => Promise<void> {
+  let attempt: Promise<void> | null = null;
+  return () => {
+    attempt ??= skyjar.openWallet().catch((error: unknown) => {
+      attempt = null;
+      throw error;
+    });
+    return attempt;
+  };
 }

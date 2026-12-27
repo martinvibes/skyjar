@@ -7,6 +7,7 @@ import { ScopulyModule } from "@creit.tech/stellar-wallets-kit/modules/scopuly";
 import { VarialModule } from "@creit.tech/stellar-wallets-kit/modules/varial";
 import type { ModuleInterface } from "@creit.tech/stellar-wallets-kit/types";
 import { fromBase64, type Signer } from "@skyjar/sdk";
+import { WalletError } from "@/lib/explain";
 import { DEPLOYMENT } from "@/lib/skyjar";
 import type { Identity } from "./identity";
 
@@ -42,7 +43,7 @@ export async function listWallets(): Promise<WalletChoice[]> {
 /** Ask a wallet for its address. The wallet asks its owner first. */
 export async function connectWallet(id: string): Promise<Identity> {
   const wallet = find(id);
-  const { address } = await ask(wallet.getAddress());
+  const { address } = await ask(wallet, wallet.getAddress());
   const network = await wallet.getNetwork().catch(() => null);
   if (network && network.networkPassphrase !== DEPLOYMENT.networkPassphrase) {
     throw new Error(`${wallet.productName} is on another network. Switch it to Testnet and connect again.`);
@@ -70,19 +71,18 @@ function walletSigner(wallet: ModuleInterface, address: string): Signer {
   const options = { address, networkPassphrase: DEPLOYMENT.networkPassphrase };
   return {
     address,
-    signTransaction: async (transaction) => (await ask(wallet.signTransaction(transaction, options))).signedTxXdr,
-    signAuthEntry: async (preimage) => signature((await ask(wallet.signAuthEntry(preimage, options))).signedAuthEntry),
-    signMessage: async (message) => signature((await ask(wallet.signMessage(message, options))).signedMessage),
+    signTransaction: async (transaction) => (await ask(wallet, wallet.signTransaction(transaction, options))).signedTxXdr,
+    signAuthEntry: async (preimage) => signature((await ask(wallet, wallet.signAuthEntry(preimage, options))).signedAuthEntry),
+    signMessage: async (message) => signature((await ask(wallet, wallet.signMessage(message, options))).signedMessage),
   };
 }
 
 /** Wallets reject with plain objects. Turn them into errors that can be shown. */
-async function ask<T>(answer: Promise<T>): Promise<T> {
+async function ask<T>(wallet: ModuleInterface, answer: Promise<T>): Promise<T> {
   try {
     return await answer;
   } catch (error) {
-    const message = (error as { message?: string } | null)?.message;
-    throw new Error(message ? `Your wallet said: ${message}` : "Your wallet did not answer.");
+    throw new WalletError((error as { message?: string } | null)?.message, wallet.productName);
   }
 }
 
