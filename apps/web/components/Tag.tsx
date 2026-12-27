@@ -16,7 +16,7 @@ const TONES: Record<Tone, string> = {
 
 export function Tag({ children, tone = "neutral" }: { children: React.ReactNode; tone?: Tone }) {
   return (
-    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-pill px-2.5 py-1 text-[13px] font-medium leading-4 ${TONES[tone]}`}>
+    <span className={`inline-flex w-fit items-center gap-1.5 whitespace-nowrap rounded-pill px-2.5 py-1 text-[13px] font-medium leading-4 ${TONES[tone]}`}>
       {tone === "wait" ? <span aria-hidden className="h-1.5 w-1.5 animate-pulse rounded-pill bg-amber motion-reduce:animate-none" /> : null}
       {children}
     </span>

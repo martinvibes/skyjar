@@ -43,7 +43,7 @@ export class Names {
       throw badRequest("A name has 3 to 30 letters, digits or dashes, and starts and ends with a letter or digit.");
     }
     const owner = this.find(name);
-    if (TAKEN_BY_US.includes(name) || (owner && owner !== address)) throw conflict(`${name} is taken.`);
+    if (TAKEN_BY_US.includes(name) || (owner && owner !== address)) throw conflict(`${name} is taken. Try another one.`);
     if (owner) this.store.names.update(name, { chosen_at: Date.now() });
     else {
       if (this.store.names.find("address = ?", address).length >= MOST_NAMES) {
