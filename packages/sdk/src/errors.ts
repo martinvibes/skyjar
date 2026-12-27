@@ -9,6 +9,11 @@ export class SkyjarError extends Error {
     super(message);
     this.name = "SkyjarError";
   }
+
+  /** Trouble with the connection or the server, not with what was asked. The same request may work later. */
+  get mayPass(): boolean {
+    return this.status === 0 || this.status === 429 || this.status >= 500;
+  }
 }
 
 /** A transaction that Stellar or a contract refused. Nothing was moved. */

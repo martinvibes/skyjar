@@ -78,7 +78,10 @@ function useCovering(open: boolean, panel: React.RefObject<HTMLDivElement>, onCl
     if (!panel.current?.contains(document.activeElement)) panel.current?.focus({ preventScroll: true });
 
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close.current();
+      if (event.key !== "Escape") return;
+      // Pressed in a window on top of this one, such as Privy's, it is meant for that one.
+      const { target } = event;
+      if (target === document.body || panel.current?.contains(target as Node)) close.current();
     };
     window.addEventListener("keydown", onKey);
     return () => {

@@ -6,13 +6,16 @@ import dynamic from "next/dynamic";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { SkyjarError, type Account, type Skyjar } from "@skyjar/sdk";
 import type { Privy } from "@/components/session/PrivyDoor";
-import { notify } from "@/components/ui/toast";
+import { notify, type ToastId } from "@/components/ui/toast";
 import { explain } from "@/lib/explain";
 import { browserIdentity, hasBrowserKey } from "@/lib/session/browserKey";
 import { forget, recall, remember, type Identity } from "@/lib/session/identity";
 import { connect } from "@/lib/skyjar";
 
 const PrivyDoor = dynamic(() => import("@/components/session/PrivyDoor"), { ssr: false });
+
+/** How long to wait before trying a lost connection again. */
+const RETRY_MS = 2_000;
 
 /** Someone who is signed in. */
 export type Member = {
@@ -28,7 +31,7 @@ export type Member = {
 };
 
 type Session = {
-  /** `starting` is looking for someone who was here before. */
+  /** `starting` is looking for someone who was here before, and letting them in. */
   status: "starting" | "out" | "entering" | "in";
   member: Member | null;
   /** Null until Privy has loaded, and for good on a site without a Privy app. */
@@ -61,7 +64,7 @@ export function SessionProvider({ privyAppId, children }: { privyAppId: string |
     const { address } = identity.signer;
     if (current.current === address) return;
     current.current = address;
-    setStatus("entering");
+    setStatus((now) => (now === "starting" ? now : "entering"));
     try {
       const next = await signIn(identity);
       if (current.current !== address) return;
@@ -147,14 +150,26 @@ async function signIn(identity: Identity): Promise<Member> {
   return { identity, skyjar, open, account, returning: false };
 }
 
-/** Whose session this still is, or null when it has run out. */
+/** Whose session this still is, or null when it has run out. A lost connection
+ *  signs nobody out: this keeps asking until there is an answer. */
 async function accountOf(skyjar: Skyjar): Promise<Account | null> {
-  try {
-    return await skyjar.account();
-  } catch (error) {
-    if (!(error instanceof SkyjarError && error.status === 401)) throw error;
-    skyjar.token = undefined;
-    return null;
+  let lost: ToastId | null = null;
+  for (;;) {
+    try {
+      const account = await skyjar.account();
+      if (lost !== null) notify.success({ title: "You are connected again" }, lost);
+      return account;
+    } catch (error) {
+      if (error instanceof SkyjarError && error.mayPass) {
+        lost ??= notify.working({ title: explain(error).title, note: "You are still signed in. Your wallet opens as soon as there is an answer." });
+        await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+        continue;
+      }
+      if (lost !== null) notify.dismiss(lost);
+      if (!(error instanceof SkyjarError && error.status === 401)) throw error;
+      skyjar.token = undefined;
+      return null;
+    }
   }
 }
 

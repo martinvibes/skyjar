@@ -114,7 +114,7 @@ lists what can be changed.
 | What | How |
 |---|---|
 | The contract: 53 tests, one of which makes hundreds of random calls and compares the books after each | `npm run test:contract` |
-| The API and the SDK: 108 tests, with crashes and lying servers among them | `npm test` |
+| The API and the SDK: 112 tests, with crashes and lying servers among them | `npm test` |
 | The Lightning service | `npm run test:lightning` |
 | Every promise in the table above, with real transactions and new wallets | `npm run e2e -- https://api-production-fad32692.up.railway.app` |
 | That the contract on testnet is the one in this repository | See below |

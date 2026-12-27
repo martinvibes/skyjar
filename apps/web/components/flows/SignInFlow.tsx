@@ -79,9 +79,16 @@ export default function SignInFlow({ then }: FlowProps["signIn"]) {
 function Ways({ trouble, onTrouble, onStep }: { trouble: Trouble | null; onTrouble: (trouble: Trouble) => void; onStep: (step: Step) => void }) {
   const { status, privy, hasPrivy, enter } = useSession();
 
-  function withPrivy() {
+  async function withPrivy() {
     onStep({ at: "privy" });
-    privy?.login();
+    // Whoever is logged in to Privy already only has our own door left.
+    if (!privy?.identity) return privy?.login();
+    try {
+      await enter(privy.identity);
+    } catch (error) {
+      onStep({ at: "ways" });
+      onTrouble(explain(error, "You could not be signed in"));
+    }
   }
 
   return (
@@ -94,7 +101,7 @@ function Ways({ trouble, onTrouble, onStep }: { trouble: Trouble | null; onTroub
       <SheetBody className="space-y-2.5 pt-7">
         {trouble ? <Alert {...trouble} /> : null}
         {hasPrivy ? (
-          <Button className="w-full" busy={!privy?.ready} onClick={withPrivy}>
+          <Button className="w-full" busy={!privy?.ready} onClick={() => void withPrivy()}>
             Continue with email or Google
           </Button>
         ) : null}
@@ -105,7 +112,7 @@ function Ways({ trouble, onTrouble, onStep }: { trouble: Trouble | null; onTroub
         <Button
           look="soft"
           className="w-full"
-          busy={status === "entering"}
+          busy={status === "entering" || status === "starting"}
           onClick={() => void enter(browserIdentity()).catch((error: unknown) => onTrouble(explain(error, "You could not be signed in")))}
         >
           Make a wallet in this browser

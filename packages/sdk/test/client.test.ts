@@ -43,6 +43,13 @@ test("follows a payment through lost connections and a server that restarts", as
   assert.equal(asked[0], "https://api.example/v1/payments/p1");
 });
 
+test("follows a payment through a night in which the computer was asleep", async (t) => {
+  server(t, null, null, "settled");
+  const following = skyjar.follow(paying);
+  t.mock.timers.setTime(Date.now() + 8 * 60 * 60_000);
+  assert.equal((await pass(t, following)).state, "settled");
+});
+
 test("stops following something that does not exist, or a server that is gone", async (t) => {
   server(t, 404);
   await assert.rejects(pass(t, skyjar.follow(paying)), (error) => error instanceof SkyjarError && error.status === 404);

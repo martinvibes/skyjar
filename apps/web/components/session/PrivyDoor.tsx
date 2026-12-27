@@ -4,7 +4,7 @@
 
 import { PrivyProvider, usePrivy } from "@privy-io/react-auth";
 import { useCreateWallet, useExportWallet, useSignRawHash } from "@privy-io/react-auth/extended-chains";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fromHex, hashSigner, toHex } from "@skyjar/sdk";
 import { hueOf } from "@/lib/places";
 import type { Identity } from "@/lib/session/identity";
@@ -16,6 +16,7 @@ export type Privy = {
   /** Set once someone is logged in and their Stellar wallet exists. */
   identity: Identity | null;
   problem: string | null;
+  /** Opens Privy's window, or makes the wallet if only that is missing. */
   login: () => void;
   logout: () => Promise<void>;
   /** Shows the private key in Privy's own window. This site never sees it. */
@@ -41,9 +42,10 @@ function ThroughPrivy({ onChange }: { onChange: (privy: Privy) => void }) {
   const [problem, setProblem] = useState<string | null>(null);
   const creating = useRef(false);
 
-  // Privy hands out new functions on every render; the session needs one that stays.
-  const now = useRef({ login, logout, signRawHash, exportWallet });
-  now.current = { login, logout, signRawHash, exportWallet };
+  // Privy hands out new functions on every render. The session needs ones that
+  // stay, and a wallet that could not be made must not be tried again each time.
+  const now = useRef({ login, logout, createWallet, signRawHash, exportWallet });
+  now.current = { login, logout, createWallet, signRawHash, exportWallet };
 
   // A login may also carry an Ethereum or Solana wallet. Only the Stellar one signs here.
   const wallet = authenticated
@@ -51,19 +53,25 @@ function ThroughPrivy({ onChange }: { onChange: (privy: Privy) => void }) {
     : undefined;
   const address = wallet?.type === "wallet" ? wallet.address : null;
 
-  useEffect(() => {
-    if (!ready || !authenticated || !user || address || creating.current) return;
+  const makeWallet = useCallback(() => {
+    if (creating.current) return;
     creating.current = true;
     setProblem(null);
-    createWallet({ chainType: "stellar" })
+    now.current
+      .createWallet({ chainType: "stellar" })
       .catch((error: unknown) => {
         console.error("Privy could not make a Stellar wallet.", error);
-        setProblem("Privy could not make your wallet. Sign out and try again.");
+        setProblem("It let you in, but could not make your wallet. Try again.");
       })
       .finally(() => {
         creating.current = false;
       });
-  }, [ready, authenticated, user, address, createWallet]);
+  }, []);
+
+  const lacksWallet = ready && authenticated && user !== null && !address;
+  useEffect(() => {
+    if (lacksWallet) makeWallet();
+  }, [lacksWallet, makeWallet]);
 
   const identity = useMemo<Identity | null>(() => {
     if (!address) return null;
@@ -79,11 +87,11 @@ function ThroughPrivy({ onChange }: { onChange: (privy: Privy) => void }) {
       ready,
       identity,
       problem,
-      login: () => now.current.login(),
+      login: () => (lacksWallet ? makeWallet() : now.current.login()),
       logout: () => now.current.logout(),
       exportKey: () => now.current.exportWallet({ address: identity?.signer.address ?? "" }),
     });
-  }, [ready, identity, problem, onChange]);
+  }, [ready, identity, problem, lacksWallet, makeWallet, onChange]);
 
   return null;
 }

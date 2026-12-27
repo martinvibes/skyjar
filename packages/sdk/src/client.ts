@@ -23,8 +23,9 @@ import { toStroops } from "./money";
 import { signCall, type Signer } from "./signer";
 
 const POLL_MS = 500;
-/** How long to keep asking a server that does not answer. */
-const PATIENCE_MS = 120_000;
+/** How many looks in a row may fail before we give up: two minutes' worth. Counted,
+ *  not timed, so that a computer waking from its sleep goes on where it was. */
+const PATIENCE = 240;
 
 export interface SkyjarOptions {
   /** Where the API runs, such as https://api.example.com. Empty for the same website. */
@@ -208,15 +209,15 @@ export class Skyjar {
     until: (latest: T) => boolean = isFinal,
   ): Promise<T> {
     let latest = record;
-    let heard = Date.now();
+    let misses = 0;
     while (!until(latest)) {
       await new Promise((resolve) => setTimeout(resolve, POLL_MS));
       const next = await this.latest(latest).catch((error: unknown) => {
-        if (!mayPass(error) || Date.now() - heard > PATIENCE_MS) throw error;
+        if (!(error instanceof SkyjarError && error.mayPass) || ++misses > PATIENCE) throw error;
         return null;
       });
       if (!next) continue;
-      heard = Date.now();
+      misses = 0;
       if (next.state !== latest.state) onChange?.(next);
       latest = next;
     }
@@ -281,11 +282,6 @@ export class Skyjar {
       json.error?.message ?? "Skyjar did not answer. Try again in a moment.",
     );
   }
-}
-
-/** Trouble with the connection or the server, not with what was asked. */
-function mayPass(error: unknown): boolean {
-  return error instanceof SkyjarError && (error.status === 0 || error.status === 429 || error.status >= 500);
 }
 
 export interface TestPayment {

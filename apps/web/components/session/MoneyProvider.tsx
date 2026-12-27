@@ -74,8 +74,16 @@ export function MoneyProvider({ children }: { children: React.ReactNode }) {
   const busy = activity?.some(isMoving) ?? false;
   useEffect(() => {
     if (!skyjar) return;
-    const timer = setInterval(() => document.visibilityState === "visible" && void refresh(), busy ? BUSY_MS : CALM_MS);
-    return () => clearInterval(timer);
+    const look = () => document.visibilityState === "visible" && void refresh();
+    const timer = setInterval(look, busy ? BUSY_MS : CALM_MS);
+    // Somebody who comes back, or whose connection does, does not have to wait for the next look.
+    document.addEventListener("visibilitychange", look);
+    window.addEventListener("online", look);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", look);
+      window.removeEventListener("online", look);
+    };
   }, [skyjar, refresh, busy]);
 
   const getTestDollars = useCallback(() => {

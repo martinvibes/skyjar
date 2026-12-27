@@ -26,7 +26,7 @@ const KINDS: Record<Kind, { icon: IconName | null; color: string; stays: number 
   working: { icon: null, color: "text-smoke", stays: Infinity },
 };
 
-type ToastId = string | number;
+export type ToastId = string | number;
 
 function show(kind: Kind, notice: Notice, id?: ToastId): ToastId {
   return toast.custom((id) => <Card kind={kind} {...notice} close={() => toast.dismiss(id)} />, { id, duration: KINDS[kind].stays });
@@ -37,6 +37,9 @@ export const notify = {
   success: (notice: Notice, id?: ToastId) => show("success", notice, id),
   problem: (notice: Notice, id?: ToastId) => show("problem", notice, id),
   info: (notice: Notice, id?: ToastId) => show("info", notice, id),
+  /** Stays until it is changed or dismissed. */
+  working: (notice: Notice, id?: ToastId) => show("working", notice, id),
+  dismiss: (id: ToastId) => void toast.dismiss(id),
 
   /** Says what is being done, and then in the same toast how it went. */
   async during({ doing, work, failed, retry = false }: Errand): Promise<boolean> {
