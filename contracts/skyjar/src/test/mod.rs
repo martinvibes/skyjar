@@ -10,6 +10,7 @@ mod money_in;
 mod money_out;
 mod orders;
 mod providers;
+mod records;
 
 use std::string::{String, ToString};
 use std::time::Duration;
@@ -155,6 +156,11 @@ impl World {
 
     pub fn b32(&self, data: [u8; 32]) -> BytesN<32> {
         BytesN::from_array(&self.env, &data)
+    }
+
+    /// The id the contract files an invoice under.
+    pub fn id_of(&self, invoice: &Bytes) -> BytesN<32> {
+        self.skyjar.parse_invoice(invoice).id
     }
 
     /// The invoice a node signs to show it belongs to `provider`.

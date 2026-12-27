@@ -21,7 +21,7 @@ mod types;
 #[cfg(test)]
 mod test;
 
-use soroban_sdk::{contract, contractimpl, token::TokenClient, Address, Bytes, BytesN, Env};
+use soroban_sdk::{contract, contractimpl, contractmeta, token::TokenClient, Address, Bytes, BytesN, Env};
 
 pub use crate::error::Error;
 pub use crate::types::{Delivery, EscrowState, InvoiceInfo, Lock, LockState, Order, Payment, Provider};
@@ -29,8 +29,13 @@ pub use crate::types::{Delivery, EscrowState, InvoiceInfo, Lock, LockState, Orde
 use crate::storage::{exists, load, remove, renew, save, Key};
 use crate::terms::Promise;
 
+// Where this was built from, for anyone comparing the code on Stellar with its source (SEP-55).
+contractmeta!(key = "source_repo", val = "github:martinvibes/skyjar");
+
 /// A deadline must be at least this many seconds away.
 const MIN_DEADLINE_GAP: u64 = 60;
+/// And at most this many, so that no money is ever held for longer than a month.
+const MAX_DEADLINE_GAP: u64 = 30 * 24 * 3600;
 /// Stroops in one USDC.
 const USDC: i128 = 10_000_000;
 /// A provider that takes a payment without paying the receiver owes 1/10 more.
@@ -73,20 +78,27 @@ impl Skyjar {
         load(&env, &Key::ProviderByNode(node_pubkey))
     }
 
-    pub fn get_payment(env: Env, payment_hash: BytesN<32>) -> Option<Payment> {
-        load(&env, &Key::Payment(payment_hash))
+    pub fn get_payment(env: Env, provider: Address, payment_hash: BytesN<32>) -> Option<Payment> {
+        load(&env, &Key::Payment(provider, payment_hash))
+    }
+
+    /// The secret behind a payment hash, once somebody has shown it here.
+    pub fn get_receipt(env: Env, payment_hash: BytesN<32>) -> Option<BytesN<32>> {
+        load(&env, &Key::Receipt(payment_hash))
     }
 
     pub fn get_lock(env: Env, funder: Address, hash: BytesN<32>) -> Option<Lock> {
         load(&env, &Key::Lock(funder, hash))
     }
 
-    pub fn get_delivery(env: Env, provider: Address, payment_hash: BytesN<32>) -> Option<Delivery> {
-        load(&env, &Key::Delivery(provider, payment_hash))
+    /// What was delivered for an invoice, by the node that signed it. The id is
+    /// the one `parse_invoice` gives.
+    pub fn get_delivery(env: Env, node_pubkey: BytesN<33>, invoice_id: BytesN<32>) -> Option<Delivery> {
+        load(&env, &Key::Delivery(node_pubkey, invoice_id))
     }
 
-    pub fn get_order(env: Env, order_id: u64) -> Option<Order> {
-        load(&env, &Key::Order(order_id))
+    pub fn get_order(env: Env, seller: Address, order_id: u64) -> Option<Order> {
+        load(&env, &Key::Order(seller, order_id))
     }
 
     /// USDC waiting for `owner` to `collect` it.
@@ -123,11 +135,14 @@ impl Skyjar {
         Ok(node_pubkey)
     }
 
+    /// Add to the deposit. This takes back an earlier `leave`, so that a notice
+    /// from long ago is not a door that stays open.
     pub fn top_up(env: Env, provider: Address, amount: i128) -> Result<(), Error> {
         provider.require_auth();
         require_positive(amount)?;
         let mut record = find_provider(&env, &provider)?;
         record.deposit += amount;
+        record.leave_after = 0;
         save(&env, &Key::Provider(provider.clone()), &record);
         take(&env, &provider, amount);
         events::ProviderToppedUp { provider, amount }.publish(&env);
@@ -200,7 +215,11 @@ impl Skyjar {
             return Err(Error::InvoiceExpired);
         }
         let payment_hash = info.payment_hash;
-        let key = Key::Payment(payment_hash.clone());
+        // Once the secret is out, a provider could earn the USDC without paying anyone.
+        if exists(&env, &Key::Receipt(payment_hash.clone())) {
+            return Err(Error::DuplicatePayment);
+        }
+        let key = Key::Payment(provider.clone(), payment_hash.clone());
         if let Some(Payment { state: EscrowState::Open | EscrowState::Settled, .. }) = load(&env, &key) {
             return Err(Error::DuplicatePayment);
         }
@@ -223,42 +242,44 @@ impl Skyjar {
 
     /// Show the secret that paying the invoice revealed. The provider gets the
     /// USDC and its bond back. The secret stays on Stellar as the receipt.
-    pub fn claim(env: Env, preimage: BytesN<32>) -> Result<(), Error> {
-        let payment_hash = sha256(&env, preimage.as_ref());
-        let payment = close_payment(&env, &payment_hash, EscrowState::Settled)?;
-        give(&env, &payment.provider, payment.amount + payment.bond);
-        events::PaymentSettled { payment_hash, preimage, provider: payment.provider, amount: payment.amount }
-            .publish(&env);
+    pub fn claim(env: Env, provider: Address, preimage: BytesN<32>) -> Result<(), Error> {
+        let payment_hash = keep_receipt(&env, &preimage);
+        let payment = close_payment(&env, &provider, &payment_hash, EscrowState::Settled)?;
+        give(&env, &provider, payment.amount + payment.bond);
+        events::PaymentSettled { payment_hash, preimage, provider, amount: payment.amount }.publish(&env);
         Ok(())
     }
 
     /// The provider could not pay the invoice: refund the payer now. The same
-    /// invoice can be tried again.
-    pub fn cancel_payment(env: Env, payment_hash: BytesN<32>) -> Result<(), Error> {
-        find_payment(&env, &payment_hash)?.provider.require_auth();
-        let payment = close_payment(&env, &payment_hash, EscrowState::Cancelled)?;
+    /// invoice can be tried again. After the deadline there is only the refund,
+    /// so a provider cannot stall for days and then keep its bond.
+    pub fn cancel_payment(env: Env, provider: Address, payment_hash: BytesN<32>) -> Result<(), Error> {
+        provider.require_auth();
+        require_before_deadline(&env, find_payment(&env, &provider, &payment_hash)?.deadline)?;
+        let payment = close_payment(&env, &provider, &payment_hash, EscrowState::Cancelled)?;
         give(&env, &payment.payer, payment.amount);
-        give(&env, &payment.provider, payment.bond);
+        give(&env, &provider, payment.bond);
         events::PaymentCancelled { payment_hash, payer: payment.payer, amount: payment.amount }.publish(&env);
         Ok(())
     }
 
     /// The deadline passed with no receipt: the payer gets the USDC back and
     /// the provider's bond too. Anyone can call this.
-    pub fn refund_payment(env: Env, payment_hash: BytesN<32>) -> Result<(), Error> {
-        require_deadline_passed(&env, find_payment(&env, &payment_hash)?.deadline)?;
-        let payment = close_payment(&env, &payment_hash, EscrowState::Refunded)?;
+    pub fn refund_payment(env: Env, provider: Address, payment_hash: BytesN<32>) -> Result<(), Error> {
+        require_deadline_passed(&env, find_payment(&env, &provider, &payment_hash)?.deadline)?;
+        let payment = close_payment(&env, &provider, &payment_hash, EscrowState::Refunded)?;
         give(&env, &payment.payer, payment.amount + payment.bond);
         events::PaymentRefunded { payment_hash, payer: payment.payer, amount: payment.amount, bond: payment.bond }
             .publish(&env);
         Ok(())
     }
 
-    // --- Money in, locked: the receiver holds the secret -------------------
+    // --- Money in, locked: the USDC is there before anyone pays --------------
 
     /// Hold `funder`'s USDC for `receiver` until the secret behind `hash` is
-    /// shown. A provider does this while it holds a Lightning payment for the
-    /// same hash. Someone paying a link in USDC does it for themselves.
+    /// shown. A provider does this before it hands out an invoice with the same
+    /// hash. Whoever pays that invoice learns the secret, so the provider can
+    /// only take the Lightning money if the receiver can take the USDC.
     pub fn lock(
         env: Env,
         funder: Address,
@@ -284,12 +305,10 @@ impl Skyjar {
     /// before the deadline: after it, the funder has to be able to count on the
     /// money coming back.
     pub fn claim_lock(env: Env, funder: Address, preimage: BytesN<32>) -> Result<(), Error> {
-        let hash = sha256(&env, preimage.as_ref());
+        let hash = keep_receipt(&env, &preimage);
         let key = Key::Lock(funder, hash.clone());
         let mut lock = open_lock(&env, &key)?;
-        if env.ledger().timestamp() >= lock.deadline {
-            return Err(Error::DeadlinePassed);
-        }
+        require_before_deadline(&env, lock.deadline)?;
         lock.state = LockState::Claimed;
         save(&env, &key, &lock);
         give(&env, &lock.receiver, lock.amount);
@@ -311,8 +330,9 @@ impl Skyjar {
 
     // --- Money in, instant: the receiver can be offline --------------------
 
-    /// Pay `receiver` for a Lightning payment, and record it. The USDC comes
-    /// from the provider's own balance and never from its deposit.
+    /// Pay `receiver` for a Lightning payment, and record it under the invoice
+    /// it was for. The USDC comes from the provider's own balance and never from
+    /// its deposit. `invoice_id` is what `parse_invoice` gives.
     ///
     /// A provider delivers while the Lightning payment is still held, and only
     /// then reveals the secret. That way a receipt for an unpaid receiver can
@@ -320,21 +340,20 @@ impl Skyjar {
     pub fn deliver(
         env: Env,
         provider: Address,
-        payment_hash: BytesN<32>,
+        invoice_id: BytesN<32>,
         receiver: Address,
         amount: i128,
     ) -> Result<(), Error> {
         provider.require_auth();
         require_positive(amount)?;
-        find_provider(&env, &provider)?;
-        let key = Key::Delivery(provider.clone(), payment_hash.clone());
+        let key = Key::Delivery(find_provider(&env, &provider)?.node_pubkey, invoice_id.clone());
         if exists(&env, &key) {
             return Err(Error::AlreadyDelivered);
         }
         save(&env, &key, &Delivery { receiver: receiver.clone(), amount });
         take(&env, &provider, amount);
         give(&env, &receiver, amount);
-        events::Delivered { payment_hash, provider, receiver, amount }.publish(&env);
+        events::Delivered { invoice_id, provider, receiver, amount }.publish(&env);
         Ok(())
     }
 
@@ -344,7 +363,7 @@ impl Skyjar {
     /// can call this. Returns what was paid.
     pub fn claim_unpaid(env: Env, invoice: Bytes, preimage: BytesN<32>, terms: Bytes) -> Result<i128, Error> {
         let info = invoice::verify(&env, &invoice)?;
-        let payment_hash = sha256(&env, preimage.as_ref());
+        let payment_hash = keep_receipt(&env, &preimage);
         if payment_hash != info.payment_hash {
             return Err(Error::PreimageMismatch);
         }
@@ -358,11 +377,12 @@ impl Skyjar {
         if info.msat == 0 {
             return Err(Error::InvoiceNoAmount);
         }
-        let provider: Address = load(&env, &Key::ProviderByNode(info.node_pubkey)).ok_or(Error::ProviderNotFound)?;
+        let by_node = Key::ProviderByNode(info.node_pubkey.clone());
+        let provider: Address = load(&env, &by_node).ok_or(Error::ProviderNotFound)?;
         let mut record = find_provider(&env, &provider)?;
 
         let owed = i128::from(info.msat) * USDC / i128::from(promise.msat_per_usdc);
-        let key = Key::Delivery(provider.clone(), payment_hash.clone());
+        let key = Key::Delivery(info.node_pubkey, info.id);
         let delivered = match load::<Delivery>(&env, &key) {
             Some(delivery) if delivery.receiver == promise.receiver => delivery.amount,
             _ => 0,
@@ -402,7 +422,7 @@ impl Skyjar {
         require_positive(amount)?;
         require_positive(bond)?;
         require_time_to_act(&env, deadline)?;
-        let key = Key::Order(order_id);
+        let key = Key::Order(seller.clone(), order_id);
         if exists(&env, &key) {
             return Err(Error::DuplicateOrder);
         }
@@ -416,29 +436,31 @@ impl Skyjar {
     }
 
     /// The seller delivered: it gets the USDC and its bond back.
-    pub fn settle_order(env: Env, order_id: u64) -> Result<(), Error> {
-        find_order(&env, order_id)?.seller.require_auth();
-        let order = close_order(&env, order_id, EscrowState::Settled)?;
-        give(&env, &order.seller, order.amount + order.bond);
+    pub fn settle_order(env: Env, seller: Address, order_id: u64) -> Result<(), Error> {
+        seller.require_auth();
+        let order = close_order(&env, &seller, order_id, EscrowState::Settled)?;
+        give(&env, &seller, order.amount + order.bond);
         events::OrderSettled { order_id, amount: order.amount }.publish(&env);
         Ok(())
     }
 
-    /// The seller could not deliver: refund the payer now.
-    pub fn cancel_order(env: Env, order_id: u64) -> Result<(), Error> {
-        find_order(&env, order_id)?.seller.require_auth();
-        let order = close_order(&env, order_id, EscrowState::Cancelled)?;
+    /// The seller could not deliver: refund the payer now. Only before the
+    /// deadline, like `cancel_payment`.
+    pub fn cancel_order(env: Env, seller: Address, order_id: u64) -> Result<(), Error> {
+        seller.require_auth();
+        require_before_deadline(&env, find_order(&env, &seller, order_id)?.deadline)?;
+        let order = close_order(&env, &seller, order_id, EscrowState::Cancelled)?;
         give(&env, &order.payer, order.amount);
-        give(&env, &order.seller, order.bond);
+        give(&env, &seller, order.bond);
         events::OrderCancelled { order_id, amount: order.amount }.publish(&env);
         Ok(())
     }
 
     /// The deadline passed: the payer gets the USDC back and the bond too.
     /// Anyone can call this.
-    pub fn refund_order(env: Env, order_id: u64) -> Result<(), Error> {
-        require_deadline_passed(&env, find_order(&env, order_id)?.deadline)?;
-        let order = close_order(&env, order_id, EscrowState::Refunded)?;
+    pub fn refund_order(env: Env, seller: Address, order_id: u64) -> Result<(), Error> {
+        require_deadline_passed(&env, find_order(&env, &seller, order_id)?.deadline)?;
+        let order = close_order(&env, &seller, order_id, EscrowState::Refunded)?;
         give(&env, &order.payer, order.amount + order.bond);
         events::OrderRefunded { order_id, amount: order.amount, bond: order.bond }.publish(&env);
         Ok(())
@@ -469,10 +491,21 @@ fn require_positive(amount: i128) -> Result<(), Error> {
 }
 
 fn require_time_to_act(env: &Env, deadline: u64) -> Result<(), Error> {
-    if deadline >= env.ledger().timestamp() + MIN_DEADLINE_GAP {
+    let now = env.ledger().timestamp();
+    if deadline < now + MIN_DEADLINE_GAP {
+        Err(Error::DeadlineTooSoon)
+    } else if deadline > now + MAX_DEADLINE_GAP {
+        Err(Error::DeadlineTooFar)
+    } else {
+        Ok(())
+    }
+}
+
+fn require_before_deadline(env: &Env, deadline: u64) -> Result<(), Error> {
+    if env.ledger().timestamp() < deadline {
         Ok(())
     } else {
-        Err(Error::DeadlineTooSoon)
+        Err(Error::DeadlinePassed)
     }
 }
 
@@ -494,18 +527,30 @@ fn find_provider(env: &Env, provider: &Address) -> Result<Provider, Error> {
     Ok(record)
 }
 
-fn find_payment(env: &Env, payment_hash: &BytesN<32>) -> Result<Payment, Error> {
-    load(env, &Key::Payment(payment_hash.clone())).ok_or(Error::NotFound)
+/// Write down a secret that is public from now on. Returns its hash.
+fn keep_receipt(env: &Env, preimage: &BytesN<32>) -> BytesN<32> {
+    let payment_hash = sha256(env, preimage.as_ref());
+    save(env, &Key::Receipt(payment_hash.clone()), preimage);
+    payment_hash
+}
+
+fn find_payment(env: &Env, provider: &Address, payment_hash: &BytesN<32>) -> Result<Payment, Error> {
+    load(env, &Key::Payment(provider.clone(), payment_hash.clone())).ok_or(Error::NotFound)
 }
 
 /// Move an open payment to its final state. Nothing can close it twice.
-fn close_payment(env: &Env, payment_hash: &BytesN<32>, state: EscrowState) -> Result<Payment, Error> {
-    let mut payment = find_payment(env, payment_hash)?;
+fn close_payment(
+    env: &Env,
+    provider: &Address,
+    payment_hash: &BytesN<32>,
+    state: EscrowState,
+) -> Result<Payment, Error> {
+    let mut payment = find_payment(env, provider, payment_hash)?;
     if payment.state != EscrowState::Open {
         return Err(Error::AlreadySettled);
     }
     payment.state = state;
-    save(env, &Key::Payment(payment_hash.clone()), &payment);
+    save(env, &Key::Payment(provider.clone(), payment_hash.clone()), &payment);
     Ok(payment)
 }
 
@@ -518,18 +563,18 @@ fn open_lock(env: &Env, key: &Key) -> Result<Lock, Error> {
     }
 }
 
-fn find_order(env: &Env, order_id: u64) -> Result<Order, Error> {
-    load(env, &Key::Order(order_id)).ok_or(Error::NotFound)
+fn find_order(env: &Env, seller: &Address, order_id: u64) -> Result<Order, Error> {
+    load(env, &Key::Order(seller.clone(), order_id)).ok_or(Error::NotFound)
 }
 
 /// Move an open order to its final state. Nothing can close it twice.
-fn close_order(env: &Env, order_id: u64, state: EscrowState) -> Result<Order, Error> {
-    let mut order = find_order(env, order_id)?;
+fn close_order(env: &Env, seller: &Address, order_id: u64, state: EscrowState) -> Result<Order, Error> {
+    let mut order = find_order(env, seller, order_id)?;
     if order.state != EscrowState::Open {
         return Err(Error::AlreadySettled);
     }
     order.state = state;
-    save(env, &Key::Order(order_id), &order);
+    save(env, &Key::Order(seller.clone(), order_id), &order);
     Ok(order)
 }
 

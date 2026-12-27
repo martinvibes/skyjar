@@ -70,6 +70,18 @@ fn topping_up_grows_the_deposit() {
     assert_eq!(w.skyjar.try_top_up(&w.provider, &0), Err(Ok(Error::InvalidAmount)));
 }
 
+/// A notice given once must not leave the door open for good: a provider that
+/// goes on working has to give notice again.
+#[test]
+fn topping_up_takes_an_old_notice_back() {
+    let w = World::new();
+    w.skyjar.leave(&w.provider);
+    w.wait(200 * 24 * 3600);
+    w.skyjar.top_up(&w.provider, &USDC);
+    assert_eq!(w.skyjar.get_provider(&w.provider).unwrap().leave_after, 0);
+    assert_eq!(w.skyjar.try_withdraw(&w.provider, &USDC), Err(Ok(Error::TooEarly)));
+}
+
 /// Moving someone's money, or their deposit, takes their signature.
 #[test]
 fn nothing_moves_without_its_owners_signature() {

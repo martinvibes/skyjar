@@ -16,6 +16,8 @@ pub enum Error {
     /// Only allowed after the deadline, or after a provider's notice.
     TooEarly = 6,
     NothingToCollect = 7,
+    /// The deadline is more than a month away.
+    DeadlineTooFar = 8,
 
     // Invoices.
     InvoiceMalformed = 20,

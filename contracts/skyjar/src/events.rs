@@ -1,4 +1,4 @@
-//! Events. Each one starts with the hash, order or account to look it up by.
+//! Events. Each one starts with the hash, id, order or account to look it up by.
 
 use soroban_sdk::{contractevent, Address, BytesN};
 
@@ -99,7 +99,7 @@ pub struct LockReturned {
 #[contractevent]
 pub struct Delivered {
     #[topic]
-    pub payment_hash: BytesN<32>,
+    pub invoice_id: BytesN<32>,
     pub provider: Address,
     pub receiver: Address,
     pub amount: i128,

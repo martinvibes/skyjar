@@ -29,8 +29,8 @@ pub enum LockState {
 pub struct Provider {
     /// Compressed public key of the Lightning node, proven when joining.
     pub node_pubkey: BytesN<33>,
-    /// USDC that answers for the provider's promises. Only `claim_unpaid`, and
-    /// `withdraw` after the notice, can take from it.
+    /// USDC that answers for the provider's promises. It leaves through
+    /// `claim_unpaid`, or through `withdraw` after a notice.
     pub deposit: i128,
     /// When `withdraw` opens. 0 means the provider is not leaving.
     pub leave_after: u64,
@@ -86,6 +86,9 @@ pub struct Order {
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct InvoiceInfo {
+    /// The sha256 that the node signed. No two invoices share it, even if they
+    /// have the same payment hash.
+    pub id: BytesN<32>,
     pub payment_hash: BytesN<32>,
     /// Thousandths of a satoshi. 0 when the invoice leaves the amount open.
     pub msat: u64,

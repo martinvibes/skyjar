@@ -4,8 +4,8 @@
 use super::*;
 use crate::{EscrowState, LockState};
 
-const HASHES: u64 = 12;
-const STEPS: u32 = 400;
+const HASHES: u64 = 18;
+const STEPS: u32 = 450;
 
 /// Small and repeatable, so a failure can be replayed.
 struct Dice(u64);
@@ -21,6 +21,7 @@ impl Dice {
 struct Card {
     preimage: BytesN<32>,
     hash: BytesN<32>,
+    id: BytesN<32>,
     invoice: Bytes,
     terms: Bytes,
 }
@@ -30,12 +31,9 @@ fn deal(w: &World, n: u64) -> Card {
     let terms = w.terms(&w.receiver, 25_000);
     let invoice =
         Invoice { description_hash: Some(hash_of(terms.as_bytes())), expiry: 1_000_000, ..Invoice::for_secret(secret) };
-    Card {
-        preimage: w.b32(secret),
-        hash: w.b32(hash_of(&secret)),
-        invoice: w.bytes(invoice.sign(&w.provider_node)),
-        terms: w.bytes(terms),
-    }
+    let invoice = w.bytes(invoice.sign(&w.provider_node));
+    let (preimage, hash) = (w.b32(secret), w.b32(hash_of(&secret)));
+    Card { preimage, hash, id: w.id_of(&invoice), invoice, terms: w.bytes(terms) }
 }
 
 fn owed(w: &World, cards: &[Card]) -> i128 {
@@ -43,10 +41,10 @@ fn owed(w: &World, cards: &[Card]) -> i128 {
     let waiting: i128 = [&w.payer, &w.provider, &w.receiver].map(|who| w.skyjar.pending(who)).iter().sum();
     let mut total = deposit + waiting;
     for (id, card) in cards.iter().enumerate() {
-        if let Some(p) = w.skyjar.get_payment(&card.hash).filter(|p| p.state == EscrowState::Open) {
+        if let Some(p) = w.skyjar.get_payment(&w.provider, &card.hash).filter(|p| p.state == EscrowState::Open) {
             total += p.amount + p.bond;
         }
-        if let Some(o) = w.skyjar.get_order(&(id as u64)).filter(|o| o.state == EscrowState::Open) {
+        if let Some(o) = w.skyjar.get_order(&w.provider, &(id as u64)).filter(|o| o.state == EscrowState::Open) {
             total += o.amount + o.bond;
         }
         for funder in [&w.provider, &w.payer] {
@@ -76,18 +74,18 @@ fn the_books_balance_after_hundreds_of_random_calls() {
         let action = dice.roll(15);
         let ok = match action {
             0 | 1 => w.skyjar.try_pay(&w.payer, &w.provider, &amount, &bond, &card.invoice, &deadline).is_ok(),
-            2 => w.skyjar.try_claim(&card.preimage).is_ok(),
-            3 => w.skyjar.try_cancel_payment(&card.hash).is_ok(),
-            4 => w.skyjar.try_refund_payment(&card.hash).is_ok(),
+            2 => w.skyjar.try_claim(&w.provider, &card.preimage).is_ok(),
+            3 => w.skyjar.try_cancel_payment(&w.provider, &card.hash).is_ok(),
+            4 => w.skyjar.try_refund_payment(&w.provider, &card.hash).is_ok(),
             5 => w.skyjar.try_lock(funder, &w.receiver, &amount, &card.hash, &deadline).is_ok(),
             6 => w.skyjar.try_claim_lock(funder, &card.preimage).is_ok(),
             7 => w.skyjar.try_return_lock(funder, &card.hash).is_ok(),
-            8 => w.skyjar.try_deliver(&w.provider, &card.hash, &w.receiver, &amount).is_ok(),
+            8 => w.skyjar.try_deliver(&w.provider, &card.id, &w.receiver, &amount).is_ok(),
             9 => w.skyjar.try_claim_unpaid(&card.invoice, &card.preimage, &card.terms).is_ok(),
             10 => w.skyjar.try_order(&id, &w.payer, &w.provider, &amount, &bond, &deadline).is_ok(),
-            11 => w.skyjar.try_settle_order(&id).is_ok(),
-            12 => w.skyjar.try_cancel_order(&id).is_ok(),
-            13 => w.skyjar.try_refund_order(&id).is_ok(),
+            11 => w.skyjar.try_settle_order(&w.provider, &id).is_ok(),
+            12 => w.skyjar.try_cancel_order(&w.provider, &id).is_ok(),
+            13 => w.skyjar.try_refund_order(&w.provider, &id).is_ok(),
             _ => {
                 w.wait(1 + dice.roll(120));
                 true

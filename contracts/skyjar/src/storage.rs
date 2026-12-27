@@ -16,12 +16,19 @@ pub enum Key {
     NoticePeriod,
     Provider(Address),
     ProviderByNode(BytesN<33>),
-    Payment(BytesN<32>),
-    /// Keyed by who funded it, so locking a hash first cannot block anyone else.
+    // Payments, locks and orders are keyed by whose money or work it is as
+    // well, so nobody can take a hash or a number to keep someone else out.
+    /// The provider, and the payment hash.
+    Payment(Address, BytesN<32>),
+    /// Whoever funded it, and the payment hash.
     Lock(Address, BytesN<32>),
-    /// Keyed by who delivered, so one provider cannot answer for another.
-    Delivery(Address, BytesN<32>),
-    Order(u64),
+    /// The seller, and the number it chose.
+    Order(Address, u64),
+    /// The node, and the id of the invoice it signed. Not the payment hash: a
+    /// node could put one hash on many invoices, and answer for them all at once.
+    Delivery(BytesN<33>, BytesN<32>),
+    /// The secret behind a payment hash, once it has been shown here.
+    Receipt(BytesN<32>),
     /// USDC that could not be sent, waiting for its owner.
     Pending(Address),
 }
@@ -34,13 +41,14 @@ pub fn exists(env: &Env, key: &Key) -> bool {
     env.storage().persistent().has(key)
 }
 
-/// Write a record, and keep both it and the contract alive for a month.
+/// Write a record that stays for at least a month, and keep the contract alive.
 pub fn save<V: IntoVal<Env, Val>>(env: &Env, key: &Key, value: &V) {
     env.storage().persistent().set(key, value);
-    renew(env, key);
+    env.storage().persistent().extend_ttl(key, KEEP, KEEP);
     env.storage().instance().extend_ttl(RENEW_BELOW, KEEP);
 }
 
+/// Keep a record that is read often but changes rarely.
 pub fn renew(env: &Env, key: &Key) {
     env.storage().persistent().extend_ttl(key, RENEW_BELOW, KEEP);
 }
