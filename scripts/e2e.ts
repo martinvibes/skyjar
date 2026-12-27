@@ -218,6 +218,7 @@ const stories: Record<string, () => Promise<void>> = {
   },
 };
 
+await untilReady();
 const started = Date.now();
 const chosen = Object.entries(stories).filter(([name]) => words.every((word) => name.includes(word)));
 const results = await Promise.all(
@@ -235,6 +236,18 @@ const results = await Promise.all(
 const passed = results.filter(Boolean).length;
 console.log(`\n${passed} of ${results.length} passed in ${Math.round((Date.now() - started) / 1_000)} s, against ${apiUrl}`);
 process.exit(passed === results.length ? 0 : 1);
+
+/** A server that was started a moment ago still has accounts to make and a channel to open. */
+async function untilReady(): Promise<void> {
+  const skyjar = new Skyjar({ apiUrl, deployment });
+  for (let tries = 0; ; tries++) {
+    const { provider } = (await skyjar.status().catch(() => null)) ?? {};
+    if (provider && provider.canPaySats > 0 && provider.canTakeSats > 0) return;
+    if (tries === 0) console.log(`Waiting for ${apiUrl} to be ready.`);
+    if (tries === 150) throw new Error("It is still not ready after five minutes. Its log says why.");
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+  }
+}
 
 /** Someone with a new wallet, 100 test USDC and a name. */
 async function newPerson(): Promise<Skyjar> {

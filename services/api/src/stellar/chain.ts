@@ -12,7 +12,7 @@ import {
   type Deployment,
   type Submitted,
 } from "@skyjar/sdk";
-import { badRequest } from "../errors";
+import { badRequest, unavailable } from "../errors";
 import { Channels } from "./channels";
 
 /** Paid per operation to get into a ledger, in stroops of XLM. Far above the usual 100. */
@@ -21,6 +21,7 @@ const INCLUSION_FEE = "10000";
 const TRANSACTION_SECONDS = 60;
 /** How long a signature on a contract call stays good, at about 5 seconds a ledger. */
 const SIGNATURE_LEDGERS = 36;
+const STARTING = "Skyjar is still starting up. Try again in half a minute.";
 
 interface SendOptions {
   /** The part of the call that someone other than the provider signed. */
@@ -81,7 +82,12 @@ export class Chain {
   }
 
   async draft(source: Keypair, operations: xdr.Operation[], seconds = TRANSACTION_SECONDS): Promise<Transaction> {
-    const builder = new TransactionBuilder(await this.server.getAccount(source.publicKey()), {
+    // Our own accounts are made in the first seconds. Someone can be faster than that.
+    const account = await this.server.getAccount(source.publicKey()).catch((error: unknown) => {
+      if (error instanceof Error && error.message.includes("not found")) throw unavailable(STARTING);
+      throw error;
+    });
+    const builder = new TransactionBuilder(account, {
       fee: INCLUSION_FEE,
       networkPassphrase: this.deployment.networkPassphrase,
     });

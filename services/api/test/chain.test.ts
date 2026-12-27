@@ -81,3 +81,13 @@ test("a signature for something else is refused, and so is a missing one", async
   await assert.rejects(chain.send(other.call), /not for this payment/);
   assert.equal(sent.length, 0);
 });
+
+test("says so when someone comes before its own accounts exist", async () => {
+  const { chain } = chainThatNeeds([]);
+  Object.assign(chain.server, {
+    getAccount: async (address: string) => {
+      throw new Error(`Account not found: ${address}`);
+    },
+  });
+  await assert.rejects(chain.draft(provider, []), { status: 503, message: /still starting up/ });
+});

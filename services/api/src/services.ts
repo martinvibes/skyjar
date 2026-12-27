@@ -11,6 +11,7 @@ import { Links } from "./people/links";
 import { Names } from "./people/names";
 import { Sessions } from "./people/session";
 import { Liquidity } from "./sandbox/liquidity";
+import { Miner } from "./sandbox/miner";
 import { PaidPrice } from "./sandbox/paid-price";
 import { TestWallet } from "./sandbox/test-wallet";
 import { Seal } from "./seal";
@@ -40,7 +41,7 @@ export function createServices(config: Config) {
   const testWallet = testNode && new TestWallet(testNode, store);
   const paidPrice = testWallet && new PaidPrice(testWallet, new Seal(secret, "paid price"));
   const liquidity =
-    testNode && new Liquidity(node, testNode, { peer: config.testWallet!.peer, bitcoindUrl: config.bitcoindUrl });
+    testNode && new Liquidity(node, testNode, config.testWallet!.peer, config.bitcoindUrl ? new Miner(config.bitcoindUrl) : null);
 
   const recipients = new Recipients(config.domain, store, chain, provider, names, links, testNode);
   const locks = new Locks(config, store, chain, provider);
@@ -48,7 +49,7 @@ export function createServices(config: Config) {
   const payments = new Payments(config, store, chain, node, provider, recipients, rates, incomings);
 
   async function run(): Promise<void> {
-    if (liquidity) every(20_000, "liquidity", () => liquidity.tend());
+    if (liquidity) every(5_000, "liquidity", () => liquidity.tend());
     await untilDone("provider", () => provider.start());
     console.log(`provider: ready as ${chain.address}`);
     every(10_000, "provider", () => provider.tend());
