@@ -4,9 +4,10 @@
 
 import type { CashOut } from "@skyjar/sdk";
 import { Tag } from "@/components/Tag";
-import { Brand, Flag } from "@/components/ui/Brand";
 import { Button, ButtonLink } from "@/components/ui/Button";
+import { Flag } from "@/components/ui/Money";
 import { Empty, Loading, PageHeader, Section } from "@/components/ui/Page";
+import { PayoutLogo } from "@/components/ui/Payout";
 import { hueOf } from "@/lib/places";
 import { visitor } from "@/lib/skyjar";
 import { useLive } from "@/lib/useLive";
@@ -34,7 +35,7 @@ function Corridor({ currency, country, methods, places, reach }: CashOut["corrid
       </span>
       <span className="flex w-full flex-wrap items-center gap-1.5 pl-[60px] sm:w-auto sm:pl-0">
         {places.map((name) => (
-          <Brand key={name} name={name} alone className="h-7 w-7 rounded-[8px]" />
+          <PayoutLogo key={name} name={name} className="h-7 w-7 rounded-[8px]" />
         ))}
         {others > 0 ? <span className="ml-1 text-[14px] tabular-nums text-ash">+{others}</span> : null}
       </span>

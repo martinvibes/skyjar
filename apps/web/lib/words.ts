@@ -170,7 +170,7 @@ export function newsOf(transfer: Transfer, address: string): { kind: "success" |
 }
 
 /** One line of the activity: who or what for, how, and whose logo or which sign goes with it. */
-export function lineOf(transfer: Transfer, address: string): { title: string; how: string; icon: IconName; brand?: string } {
+export function lineOf(transfer: Transfer, address: string): { title: string; how: string; icon: IconName; operator?: string } {
   if (transfer.type === "deposit") {
     return transfer.gift ? { title: "Test dollars", how: "From Skyjar", icon: "plus" } : { title: "Deposit", how: `From ${shortAddress(transfer.from)}`, icon: "in" };
   }
@@ -179,7 +179,7 @@ export function lineOf(transfer: Transfer, address: string): { title: string; ho
     return { title: transfer.note || "Someone paid you", how: direct ? "From a Skyjar wallet" : "Over Lightning", icon: "in" };
   }
   if (transfer.payer !== address) return { title: "Someone paid you", how: "From a Skyjar wallet", icon: "in" };
-  if (transfer.airtime) return { title: transfer.airtime.phone, how: `${transfer.airtime.operator} airtime`, icon: "phone", brand: transfer.airtime.operator };
+  if (transfer.airtime) return { title: transfer.airtime.phone, how: `${transfer.airtime.operator} airtime`, icon: "phone", operator: transfer.airtime.operator };
   return { title: whoIs(transfer.recipient), how: transfer.kind === "usdc" ? "Straight in USDC" : "Over Lightning", icon: "out" };
 }
 

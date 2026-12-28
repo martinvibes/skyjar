@@ -3,7 +3,7 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
-import { Coin, Flag } from "@/components/ui/Brand";
+import { Coin, Flag } from "@/components/ui/Money";
 import { Spinner } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { tidyAmount } from "@/lib/amount";

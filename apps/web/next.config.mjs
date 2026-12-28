@@ -30,10 +30,14 @@ const nextConfig = {
     { source: "/.well-known/lnurlp/:path*", destination: `${API}/.well-known/lnurlp/:path*` },
     { source: "/lnurlp/:path*", destination: `${API}/lnurlp/:path*` },
   ],
-  // Privy asks for these two only to fund a Solana wallet and to run inside a
-  // Farcaster mini app. Neither is used here, so they resolve to nothing.
   webpack: (config) => {
+    // Privy asks for these two only to fund a Solana wallet and to run inside a
+    // Farcaster mini app. Neither is used here, so they resolve to nothing.
     config.resolve.alias = { ...config.resolve.alias, "@solana-program/system": false, "@farcaster/mini-app-solana": false };
+    // "mtn.png?inline" is the picture itself and not a link to it. Logos and
+    // flags are a few KB each, and this way they never pop in after the words.
+    config.module.rules.find((rule) => rule.loader === "next-image-loader").resourceQuery.not.push(/inline/);
+    config.module.rules.push({ resourceQuery: /inline/, type: "asset", parser: { dataUrlCondition: { maxSize: 16 * 1024 } } });
     return config;
   },
 };

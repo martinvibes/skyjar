@@ -7,9 +7,9 @@ import { useFlows, useMember } from "@/components/flows/FlowsProvider";
 import { InvoiceCode } from "@/components/money/InvoiceCode";
 import { TransferView } from "@/components/money/TransferView";
 import { useMoney, useOnScreen } from "@/components/session/MoneyProvider";
-import { Named } from "@/components/ui/Brand";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { CopyId } from "@/components/ui/Copy";
+import { Operator } from "@/components/ui/Operator";
 import { Empty, type Fact } from "@/components/ui/Page";
 import { SheetBody, SheetHead } from "@/components/ui/Sheet";
 import { dayOf, timeOf, usdc } from "@/lib/format";
@@ -65,7 +65,7 @@ function factsOf(transfer: Transfer, address: string): Fact[] {
   if (transfer.type === "incoming") return [...(transfer.note ? [{ label: "For", value: transfer.note }] : []), when];
   if (transfer.payer !== address) return [when];
   return [
-    ...(transfer.airtime ? [{ label: "Operator", value: <Named brand={transfer.airtime.operator} /> }] : []),
+    ...(transfer.airtime ? [{ label: "Operator", value: <Operator name={transfer.airtime.operator} /> }] : []),
     { label: "You paid", value: `${usdc(transfer.amount)} USDC` },
     ...(transfer.kind === "usdc" ? [] : [{ label: "Fee", value: `${usdc(transfer.fee)} USDC, included` }]),
     when,

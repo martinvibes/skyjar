@@ -8,7 +8,7 @@ import { useFlows, useGate } from "@/components/flows/FlowsProvider";
 import { History } from "@/components/money/History";
 import { useMoney } from "@/components/session/MoneyProvider";
 import { useSession, type Member } from "@/components/session/SessionProvider";
-import { Coin } from "@/components/ui/Brand";
+import { Coin } from "@/components/ui/Money";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { CopySign } from "@/components/ui/Copy";
 import { Icon, type IconName } from "@/components/ui/Icon";

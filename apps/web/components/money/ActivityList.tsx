@@ -5,9 +5,9 @@
 import { useMemo } from "react";
 import { useFlows, useMember } from "@/components/flows/FlowsProvider";
 import { useMoney } from "@/components/session/MoneyProvider";
-import { Brand, hasLogo } from "@/components/ui/Brand";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { OperatorLogo } from "@/components/ui/Operator";
 import { Empty, Loading } from "@/components/ui/Page";
 import { dayOf, timeOf, usdcOf } from "@/lib/format";
 import { cameIn, idOf, isMoving, lineOf, movedBy, wordFor, type Transfer } from "@/lib/words";
@@ -71,7 +71,7 @@ const TONES = { ok: "text-ash", neutral: "text-ash", private: "text-ash", info: 
 
 function Line({ transfer, address }: { transfer: Transfer; address: string }) {
   const { open } = useFlows();
-  const { title, how, icon, brand } = lineOf(transfer, address);
+  const { title, how, icon, operator } = lineOf(transfer, address);
   const { text, tone, moved = true } = wordFor(transfer);
   const came = cameIn(transfer, address);
   return (
@@ -81,7 +81,7 @@ function Line({ transfer, address }: { transfer: Transfer; address: string }) {
       className="-mx-3 flex w-[calc(100%+24px)] items-center gap-4 rounded-field px-3 py-3 text-left transition duration-200 hover:bg-white/[0.05]"
     >
       <span className={`relative grid h-11 w-11 shrink-0 place-items-center rounded-pill ${came && moved ? "bg-mint/[0.13] text-mint" : "bg-white/[0.07] text-smoke"}`}>
-        {brand && hasLogo(brand) ? <Brand name={brand} className="h-11 w-11 rounded-pill" /> : <Icon name={icon} />}
+        <OperatorLogo name={operator} className="h-11 w-11 rounded-pill" other={<Icon name={icon} />} />
         {isMoving(transfer) ? <span aria-hidden className="absolute inset-0 animate-spin rounded-pill border-2 border-transparent border-t-amber" /> : null}
       </span>
       <span className="min-w-0 flex-1">

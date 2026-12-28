@@ -9,9 +9,9 @@ import { useFlows, useMember } from "@/components/flows/FlowsProvider";
 import { TransferView } from "@/components/money/TransferView";
 import { useMoney, useOnScreen } from "@/components/session/MoneyProvider";
 import { Alert } from "@/components/ui/Alert";
-import { Named } from "@/components/ui/Brand";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { Operator } from "@/components/ui/Operator";
 import { Facts, type Fact } from "@/components/ui/Page";
 import { SheetBody, SheetHead } from "@/components/ui/Sheet";
 import { explain, type Trouble } from "@/lib/explain";
@@ -107,7 +107,7 @@ function Price({ payment, trouble, back, onPay }: { payment: Payment; trouble: T
 function rowsOf({ kind, recipient, amount, fee, msat, airtime }: Payment): Fact[] {
   const who = airtime
     ? [
-        { label: "Operator", value: <Named brand={airtime.operator} /> },
+        { label: "Operator", value: <Operator name={airtime.operator} /> },
         { label: "It gets", value: `${naira(airtime.ngn)} of airtime` },
       ]
     : [{ label: `${whoIs(recipient)} gets`, value: kind === "usdc" ? `${usdc(amount)} USDC` : `${sats(msat ?? 0)} sats` }];

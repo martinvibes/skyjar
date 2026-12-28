@@ -2,7 +2,6 @@
 
 "use client";
 
-import Image from "next/image";
 import { useEffect, useState } from "react";
 import { Logo } from "@/components/Logo";
 import { Flight } from "@/components/flows/Flight";
@@ -15,6 +14,7 @@ import { CopySign } from "@/components/ui/Copy";
 import { Icon } from "@/components/ui/Icon";
 import { Loading } from "@/components/ui/Page";
 import { SheetBody, SheetHead, SheetTitle } from "@/components/ui/Sheet";
+import { WalletLogo } from "@/components/ui/WalletLogo";
 import { explain, type Trouble } from "@/lib/explain";
 import { browserIdentity } from "@/lib/session/browserKey";
 import type { WalletChoice } from "@/lib/session/wallets";
@@ -198,7 +198,7 @@ const WALLET = "flex w-full items-center gap-3.5 rounded-field p-2.5 text-left t
 function WalletFace({ id, name, here }: WalletChoice) {
   return (
     <>
-      <Image src={`/wallets/${id}.png`} alt="" width={44} height={44} unoptimized className={`rounded-[13px] ${here ? "" : "opacity-60 saturate-50"}`} />
+      <WalletLogo id={id} className={`h-11 w-11 rounded-[13px] ${here ? "" : "opacity-60 saturate-50"}`} />
       <span className="min-w-0 flex-1">
         <span className={`block text-[16px] font-medium ${here ? "text-paper" : "text-smoke"}`}>{name}</span>
         {here ? <span className="block text-[13.5px] text-mint">In this browser</span> : null}

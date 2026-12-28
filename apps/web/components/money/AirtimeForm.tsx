@@ -6,9 +6,9 @@ import { dialled, operatorOf } from "@skyjar/sdk";
 import { usePrice } from "@/components/money/usePrice";
 import { useRecipient } from "@/components/money/useRecipient";
 import { Alert } from "@/components/ui/Alert";
-import { Brand } from "@/components/ui/Brand";
 import { Button } from "@/components/ui/Button";
 import { AmountField, Finding, TextField } from "@/components/ui/Field";
+import { OperatorLogo } from "@/components/ui/Operator";
 import { useForm } from "@/components/ui/useForm";
 import { naira } from "@/lib/format";
 
@@ -53,7 +53,7 @@ export function AirtimeForm({ topUp, onTopUp, back }: { topUp: TopUp; onTopUp: (
         problem={wrong ?? problem("phone")}
         attempt={attempt}
         hint={operator ? <span className="text-mint">{operator}</span> : "Any Nigerian mobile number."}
-        before={<OperatorLogo phone={phone} />}
+        before={<Whose phone={phone} />}
         aside={
           phone === "" ? (
             <button type="button" onClick={() => change({ phone: EXAMPLE })} className="shrink-0 font-semibold text-sky hover:underline">
@@ -82,9 +82,9 @@ export function AirtimeForm({ topUp, onTopUp, back }: { topUp: TopUp; onTopUp: (
 }
 
 /** The first four digits say whose number it is, so the logo does not wait for the rest. */
-function OperatorLogo({ phone }: { phone: string }) {
+function Whose({ phone }: { phone: string }) {
   const operator = operatorOf(phone) ?? MOST_COMMON;
-  return <Brand key={operator} name={operator} className="-ml-1.5 h-[38px] w-[38px] animate-pop rounded-[11px]" />;
+  return <OperatorLogo key={operator} name={operator} className="-ml-1.5 h-[38px] w-[38px] animate-pop rounded-[11px]" />;
 }
 
 /** A number that starts well is not wrong yet, so nobody is told off while they type. */
