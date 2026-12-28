@@ -7,7 +7,7 @@ import { useEffect } from "react";
 import { useFlows } from "@/components/flows/FlowsProvider";
 import { PLACES } from "@/lib/places";
 
-/** Number keys switch screens: 1 to 8 down the list, and 0 for your own
+/** Number keys switch screens: 1 to 9 down the list, and 0 for your own
  *  account. Typing in a form, a chord with a modifier, or an open sheet is left alone. */
 export function PlaceKeys() {
   const pathname = usePathname();

@@ -14,7 +14,7 @@ import { tidyAmount } from "@/lib/amount";
 import { explain } from "@/lib/explain";
 import { hueOf } from "@/lib/places";
 import { visitor } from "@/lib/skyjar";
-import type { Transfer } from "@/lib/words";
+import { wentOut } from "@/lib/words";
 
 const TILL_SATS = 5_000;
 
@@ -25,12 +25,10 @@ export function SendScreen() {
       <Suspense fallback={<div className="h-[440px]" />}>
         <FromLink />
       </Suspense>
-      <History title="Sent" keep={isSent} empty={{ icon: "out", title: "Nothing sent yet", note: "Your payments show up here, each with its receipt." }} />
+      <History title="Sent" keep={wentOut} empty={{ icon: "out", title: "Nothing sent yet", note: "Your payments show up here, each with its receipt." }} />
     </div>
   );
 }
-
-const isSent = (transfer: Transfer, address: string) => transfer.type === "payment" && transfer.payer === address;
 
 /** `?to=…&amount=…` fills the form in. `drill=1` has the provider do nothing. */
 function FromLink() {

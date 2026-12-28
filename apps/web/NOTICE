@@ -16,6 +16,15 @@ It includes or is derived from the following third-party work:
   licensed under the Apache License, Version 2.0.
   https://github.com/guha-rahul/sidereal-hedera
 
+* The flags in public/flags are from circle-flags by HatScripts, and the coins
+  in public/brands from cryptocurrency-icons by Spothq (CC0).
+  https://github.com/HatScripts/circle-flags (MIT License, copy in public/flags)
+  https://github.com/spothq/cryptocurrency-icons
+
+* The other logos in public/brands and public/wallets are trademarks of the
+  companies they belong to. They are here to say which operator, bank or wallet
+  is meant. None of them is connected with Skyjar.
+
 The files taken from Pari have been modified for Skyjar: copy, branding,
 routes, navigation and data have changed. The mark and the files under
 components/{flows,money,screens,session,shell,ui} and lib/session were written

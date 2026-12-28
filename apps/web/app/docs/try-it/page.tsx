@@ -25,7 +25,7 @@ export default function TryIt() {
         <p>
           They are Circle&rsquo;s own test USDC, so any wallet on Stellar testnet can send you some and take some from you. To see that, open{" "}
           <Link href="/receive">Receive</Link>, copy your address <strong>On Stellar</strong>, and have <a href={SITE.faucet}>Circle&rsquo;s faucet</a>{" "}
-          pay it.
+          pay it. <Link href="/activity">Activity</Link> lists it a few seconds later, next to everything else that came in and went out.
         </p>
 
         <h2>2. Pay a Lightning invoice</h2>

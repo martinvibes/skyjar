@@ -19,7 +19,7 @@ You need no wallet, no coins and no Lightning app. It takes about ten minutes.
 | 6 | *Pay it with the test wallet* | The dollars arrive in a few seconds. *Locked for you* links to the transaction that put them aside |
 | 7 | **Receive**, *Catch a provider that steals* | The provider takes the bitcoin and keeps the dollars. *Make it pay* gets you 3.30 for the 3.00 it stole |
 | 8 | **Links**, *New link*, and open it in a private window | A page where a customer can pay without having heard of Stellar |
-| 9 | [Circle's faucet](https://faucet.circle.com): *Stellar Testnet*, and the address under **Receive**, *On Stellar* | USDC from outside arrives in your wallet. It is Circle's, so any testnet wallet can pay you, and **Send** can pay any of them |
+| 9 | [Circle's faucet](https://faucet.circle.com): *Stellar Testnet*, and the address under **Receive**, *On Stellar* | USDC from outside arrives in your wallet, and **Activity** says who sent it. It is Circle's, so any testnet wallet can pay you, and **Send** can pay any of them |
 | 10 | **Airtime**: a number that ends in `0000` | The top-up fails on purpose, and the contract gives the dollars back |
 
 From a terminal, `npm run e2e -- https://api-production-fad32692.up.railway.app`

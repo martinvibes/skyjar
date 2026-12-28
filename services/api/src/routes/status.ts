@@ -7,13 +7,31 @@ const CASH_OUT: CashOut = {
   status: "in the works",
   partner: "Paycrest",
   corridors: [
-    { currency: "NGN", country: "Nigeria", methods: ["Bank transfer"] },
-    { currency: "KES", country: "Kenya", methods: ["Bank transfer", "Mobile money"] },
-    { currency: "GHS", country: "Ghana", methods: ["Bank transfer", "Mobile money"] },
-    { currency: "TZS", country: "Tanzania", methods: ["Bank transfer", "Mobile money"] },
-    { currency: "UGX", country: "Uganda", methods: ["Mobile money"] },
-    { currency: "RWF", country: "Rwanda", methods: ["Mobile money"] },
-    { currency: "ZMW", country: "Zambia", methods: ["Mobile money"] },
+    {
+      currency: "NGN",
+      country: "Nigeria",
+      methods: ["Bank transfer"],
+      places: ["GTBank", "Access Bank", "UBA", "Zenith Bank", "First Bank", "OPay", "Kuda", "Moniepoint", "PalmPay"],
+      reach: 448,
+    },
+    { currency: "KES", country: "Kenya", methods: ["Bank transfer", "Mobile money"], places: ["M-PESA", "Airtel Money", "Equity Bank"], reach: 42 },
+    {
+      currency: "GHS",
+      country: "Ghana",
+      methods: ["Bank transfer", "Mobile money"],
+      places: ["MTN Mobile Money", "Telecel Cash", "GCB Bank", "Zenith Bank", "UBA"],
+      reach: 32,
+    },
+    {
+      currency: "TZS",
+      country: "Tanzania",
+      methods: ["Bank transfer", "Mobile money"],
+      places: ["Airtel Money", "Mixx by Yas", "CRDB Bank", "NMB Bank"],
+      reach: 54,
+    },
+    { currency: "UGX", country: "Uganda", methods: ["Mobile money"], places: ["MTN Mobile Money", "Airtel Money"], reach: 2 },
+    { currency: "RWF", country: "Rwanda", methods: ["Mobile money"], places: ["MTN Mobile Money", "Airtel Money"], reach: 2 },
+    { currency: "ZMW", country: "Zambia", methods: ["Mobile money"], places: ["MTN Mobile Money", "Airtel Money", "Zamtel Money"], reach: 3 },
   ],
 };
 

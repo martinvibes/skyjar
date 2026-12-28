@@ -106,6 +106,21 @@ const SCHEMA = `
   ) STRICT;
   CREATE INDEX IF NOT EXISTS locks_due ON locks (check_at) WHERE check_at IS NOT NULL;
   CREATE INDEX IF NOT EXISTS locks_open ON locks (state) WHERE state IN ('opening', 'open');
+
+  CREATE TABLE IF NOT EXISTS deposits (
+    id           TEXT PRIMARY KEY,
+    receiver     TEXT NOT NULL,
+    sender       TEXT NOT NULL,
+    amount       TEXT NOT NULL,
+    tx           TEXT NOT NULL,
+    created_at   INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS deposits_by_receiver ON deposits (receiver, created_at);
+
+  CREATE TABLE IF NOT EXISTS bookmarks (
+    reader       TEXT PRIMARY KEY,
+    cursor       TEXT NOT NULL
+  ) STRICT;
 `;
 
 export interface NameRow {
@@ -210,6 +225,23 @@ export interface LockRow extends Moving {
   lock_tx: string | null;
 }
 
+/** USDC that came to someone from outside. */
+export interface DepositRow {
+  /** Stellar's own number for the transfer. */
+  id: string;
+  receiver: string;
+  sender: string;
+  amount: string;
+  tx: string;
+  created_at: number;
+}
+
+/** How far we have read in something that never ends. */
+export interface BookmarkRow {
+  reader: string;
+  cursor: string;
+}
+
 /** One table, read and written as plain objects. */
 export class Table<Row extends object> {
   constructor(
@@ -259,6 +291,8 @@ export class Store {
   readonly payments: Table<PaymentRow>;
   readonly incoming: Table<IncomingRow>;
   readonly locks: Table<LockRow>;
+  readonly deposits: Table<DepositRow>;
+  readonly bookmarks: Table<BookmarkRow>;
 
   /** `path` can be ":memory:" for tests. `contract` is the one whose payments are kept here. */
   constructor(path: string, contract = "") {
@@ -272,16 +306,19 @@ export class Store {
     this.payments = new Table(this.db, "payments", "id");
     this.incoming = new Table(this.db, "incoming", "hash");
     this.locks = new Table(this.db, "locks", "hash");
+    this.deposits = new Table(this.db, "deposits", "id");
+    this.bookmarks = new Table(this.db, "bookmarks", "reader");
   }
 
   /**
    * Payments mean nothing without the contract that holds their money. With
-   * another contract they start over, while names and links stay.
+   * another contract all activity starts over, while names and links stay.
    */
   private belongTo(contract: string): void {
     const known = this.db.prepare("SELECT contract FROM made_for").get();
     if (known?.contract === contract) return;
-    this.db.exec("BEGIN; DROP TABLE payments; DROP TABLE incoming; DROP TABLE locks; DELETE FROM made_for;");
+    const activity = ["payments", "incoming", "locks", "deposits", "bookmarks"];
+    this.db.exec(`BEGIN; ${activity.map((table) => `DROP TABLE ${table};`).join(" ")} DELETE FROM made_for;`);
     this.db.exec(SCHEMA);
     this.db.prepare("INSERT INTO made_for VALUES (?)").run(contract);
     this.db.exec("COMMIT");

@@ -2,7 +2,7 @@
 
 "use client";
 
-import { Flight, poseOfIncoming, poseOfPayment } from "@/components/flows/Flight";
+import { DONE, Flight, poseOfIncoming, poseOfPayment, type Pose } from "@/components/flows/Flight";
 import { CopyId } from "@/components/ui/Copy";
 import { Facts, Outside, type Fact } from "@/components/ui/Page";
 import { SheetBody, SheetTitle } from "@/components/ui/Sheet";
@@ -16,7 +16,7 @@ export function TransferView({ transfer, story, facts = [], children }: { transf
   const countdown = transfer.type === "payment" && transfer.drill && !hasEnded(transfer);
   return (
     <>
-      <Flight pose={transfer.type === "payment" ? poseOfPayment(transfer) : poseOfIncoming(transfer)} />
+      <Flight pose={poseOf(transfer)} />
       <SheetBody className="text-center">
         <div key={story.title} aria-live="polite" className="animate-appear">
           <SheetTitle className="text-[26px] leading-[34px]">{story.title}</SheetTitle>
@@ -34,6 +34,11 @@ export function TransferView({ transfer, story, facts = [], children }: { transf
   );
 }
 
+function poseOf(transfer: Transfer): Pose {
+  if (transfer.type === "deposit") return DONE;
+  return transfer.type === "payment" ? poseOfPayment(transfer) : poseOfIncoming(transfer);
+}
+
 /** Seconds until the contract stops waiting for the provider. */
 function Countdown({ until }: { until: number }) {
   const left = Math.max(0, Math.ceil(until - useNow() / 1000));
@@ -47,6 +52,7 @@ function Countdown({ until }: { until: number }) {
 
 function proofsOf(transfer: Transfer): Fact[] {
   const seen = (label: string, tx: string | null | undefined): Fact[] => (tx ? [{ label, value: <Outside href={explore.tx(tx)}>On Stellar</Outside> }] : []);
+  if (transfer.type === "deposit") return seen("Transaction", transfer.tx);
   const receipt: Fact[] = transfer.preimage ? [{ label: "Receipt", value: <CopyId id={transfer.preimage} what="the receipt" /> }] : [];
   if (transfer.type === "payment") {
     return [

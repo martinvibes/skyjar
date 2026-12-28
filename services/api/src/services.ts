@@ -17,6 +17,7 @@ import { PaidPrice } from "./sandbox/paid-price";
 import { TestWallet } from "./sandbox/test-wallet";
 import { Seal } from "./seal";
 import { Chain } from "./stellar/chain";
+import { Deposits } from "./stellar/deposits";
 import { Wallets } from "./stellar/wallets";
 import { Store } from "./store";
 
@@ -35,6 +36,7 @@ export function createServices(config: Config) {
   // Everything we sign for ourselves hangs off the provider's key, so there is one secret to keep.
   const secret = createHmac("sha256", chain.provider.rawSecretKey()).update("skyjar:seal").digest();
   const names = new Names(store, config.domain);
+  const deposits = new Deposits(store, chain, names);
   const links = new Links(store, names, config.siteUrl);
   const sessions = new Sessions(secret, config.domain);
   const tickets = new Seal(secret, "lnurl");
@@ -53,6 +55,7 @@ export function createServices(config: Config) {
   async function run(): Promise<void> {
     if (liquidity) every(5_000, "liquidity", () => liquidity.tend());
     if (dollars) every(10_000, "test dollars", () => dollars.tend());
+    every(3_000, "deposits", () => deposits.watch());
     await untilDone("provider", () => provider.start());
     console.log(`provider: ready as ${chain.address}`);
     every(10_000, "provider", () => provider.tend());

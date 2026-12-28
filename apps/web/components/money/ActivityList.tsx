@@ -5,17 +5,27 @@
 import { useMemo } from "react";
 import { useFlows, useMember } from "@/components/flows/FlowsProvider";
 import { useMoney } from "@/components/session/MoneyProvider";
+import { Brand, hasLogo } from "@/components/ui/Brand";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Empty, Loading } from "@/components/ui/Page";
 import { dayOf, timeOf, usdcOf } from "@/lib/format";
-import { idOf, isMoving, lineOf, movedBy, wordFor, type Transfer } from "@/lib/words";
+import { cameIn, idOf, isMoving, lineOf, movedBy, wordFor, type Transfer } from "@/lib/words";
+
+type Props = {
+  /** Which part of the activity to show. It has to stay the same function between renders. */
+  keep?: (transfer: Transfer, address: string) => boolean;
+  /** How many lines at most. */
+  most?: number;
+  /** What to show when there are none. */
+  empty: React.ReactNode;
+};
 
 /** What went out and came in, day by day. Pressing a line opens its receipt. */
-export function ActivityList({ keep = everything, empty }: { keep?: (transfer: Transfer, address: string) => boolean; empty: React.ReactNode }) {
+export function ActivityList({ keep = everything, most, empty }: Props) {
   const { address } = useMember().account;
   const { activity, problem, refresh } = useMoney();
-  const days = useMemo(() => byDay(activity?.filter((transfer) => keep(transfer, address)) ?? []), [activity, keep, address]);
+  const days = useMemo(() => byDay(activity?.filter((transfer) => keep(transfer, address)).slice(0, most) ?? []), [activity, keep, most, address]);
 
   if (activity === null) {
     if (!problem) return <Loading />;
@@ -61,17 +71,17 @@ const TONES = { ok: "text-ash", neutral: "text-ash", private: "text-ash", info: 
 
 function Line({ transfer, address }: { transfer: Transfer; address: string }) {
   const { open } = useFlows();
-  const { title, how, icon, sign } = lineOf(transfer, address);
+  const { title, how, icon, brand } = lineOf(transfer, address);
   const { text, tone, moved = true } = wordFor(transfer);
-  const came = sign === "+" && moved;
+  const came = cameIn(transfer, address);
   return (
     <button
       type="button"
       onClick={() => open("record", { id: idOf(transfer) })}
       className="-mx-3 flex w-[calc(100%+24px)] items-center gap-4 rounded-field px-3 py-3 text-left transition duration-200 hover:bg-white/[0.05]"
     >
-      <span className={`relative grid h-11 w-11 shrink-0 place-items-center rounded-pill ${came ? "bg-mint/[0.13] text-mint" : "bg-white/[0.07] text-smoke"}`}>
-        <Icon name={icon} />
+      <span className={`relative grid h-11 w-11 shrink-0 place-items-center rounded-pill ${came && moved ? "bg-mint/[0.13] text-mint" : "bg-white/[0.07] text-smoke"}`}>
+        {brand && hasLogo(brand) ? <Brand name={brand} className="h-11 w-11 rounded-pill" /> : <Icon name={icon} />}
         {isMoving(transfer) ? <span aria-hidden className="absolute inset-0 animate-spin rounded-pill border-2 border-transparent border-t-amber" /> : null}
       </span>
       <span className="min-w-0 flex-1">
@@ -81,8 +91,8 @@ function Line({ transfer, address }: { transfer: Transfer; address: string }) {
         </span>
       </span>
       <span className="shrink-0 text-right tabular-nums">
-        <span className={`block text-[16px] font-medium ${came ? "text-mint" : moved ? "" : "text-ash"}`}>
-          {moved ? sign : null}
+        <span className={`block text-[16px] font-medium ${!moved ? "text-ash" : came ? "text-mint" : "text-rose"}`}>
+          {!moved ? null : came ? "+" : "−"}
           {usdcOf(movedBy(transfer))}
         </span>
         <span className={`block text-[14px] ${TONES[tone]}`}>{text}</span>

@@ -9,6 +9,7 @@ import { useFlows, useMember } from "@/components/flows/FlowsProvider";
 import { TransferView } from "@/components/money/TransferView";
 import { useMoney, useOnScreen } from "@/components/session/MoneyProvider";
 import { Alert } from "@/components/ui/Alert";
+import { Named } from "@/components/ui/Brand";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Facts, type Fact } from "@/components/ui/Page";
@@ -104,9 +105,14 @@ function Price({ payment, trouble, back, onPay }: { payment: Payment; trouble: T
 }
 
 function rowsOf({ kind, recipient, amount, fee, msat, airtime }: Payment): Fact[] {
-  const get = airtime ? `${naira(airtime.ngn)} of ${airtime.operator}` : kind === "usdc" ? `${usdc(amount)} USDC` : `${sats(msat ?? 0)} sats`;
+  const who = airtime
+    ? [
+        { label: "Operator", value: <Named brand={airtime.operator} /> },
+        { label: "It gets", value: `${naira(airtime.ngn)} of airtime` },
+      ]
+    : [{ label: `${whoIs(recipient)} gets`, value: kind === "usdc" ? `${usdc(amount)} USDC` : `${sats(msat ?? 0)} sats` }];
   return [
-    { label: airtime ? "It gets" : `${whoIs(recipient)} gets`, value: get },
+    ...who,
     { label: "Fee", value: kind === "usdc" ? "None" : `${usdc(fee)} USDC, included` },
   ];
 }

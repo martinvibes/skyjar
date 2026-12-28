@@ -36,6 +36,7 @@ network, so one person can try all of this.
 | Get paid from any Lightning wallet | `/receive` | Your USDC is locked in the contract before anyone sees the invoice, and the payer's receipt opens the lock |
 | Get paid at a Lightning address, or through a link | `/links`, `/pay/…` | The provider delivers before it takes the Lightning money. If it cheats, its deposit pays you, with a tenth on top |
 | Send USDC to any Stellar address, or to a name on Skyjar | `/send` | Straight from wallet to wallet, without a fee |
+| Get USDC from any Stellar wallet, and see all that came in and went out | `/activity` | It lands in your own account. Skyjar only notices it and writes it down |
 | Buy airtime with a phone number | `/airtime` | The contract holds your USDC and a bond, but has to believe the provider that the top-up was sent. *Top-ups are simulated* |
 | Give a program a wallet that pays for web services | [`examples/agent.ts`](examples/agent.ts) | A limit for each payment and for each day, kept by the SDK |
 | Pay a list of people | [`examples/payroll.ts`](examples/payroll.ts) | Each payment is one of the above |
@@ -115,7 +116,7 @@ lists what can be changed.
 | What | How |
 |---|---|
 | The contract: 53 tests, one of which makes hundreds of random calls and compares the books after each | `npm run test:contract` |
-| The API and the SDK: 121 tests, with crashes and lying servers among them | `npm test` |
+| The API and the SDK: 129 tests, with crashes and lying servers among them | `npm test` |
 | The Lightning service | `npm run test:lightning` |
 | Every promise in the table above, with real transactions and new wallets | `npm run e2e -- https://api-production-fad32692.up.railway.app` |
 | That the contract on testnet is the one in this repository | See below |

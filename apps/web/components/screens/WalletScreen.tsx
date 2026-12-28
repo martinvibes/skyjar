@@ -8,6 +8,7 @@ import { useFlows, useGate } from "@/components/flows/FlowsProvider";
 import { History } from "@/components/money/History";
 import { useMoney } from "@/components/session/MoneyProvider";
 import { useSession, type Member } from "@/components/session/SessionProvider";
+import { Coin } from "@/components/ui/Brand";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { CopySign } from "@/components/ui/Copy";
 import { Icon, type IconName } from "@/components/ui/Icon";
@@ -15,6 +16,9 @@ import { Card, Glow, RowButton } from "@/components/ui/Page";
 import { usdcOf } from "@/lib/format";
 import { hueOf } from "@/lib/places";
 import { hasArrived, type Transfer } from "@/lib/words";
+
+/** How many lines of the activity fit next to the rest. */
+const LATEST = 8;
 
 export function WalletScreen() {
   const { status, member } = useSession();
@@ -29,6 +33,7 @@ export function WalletScreen() {
         <Tour />
         <History
           title="Activity"
+          most={LATEST}
           empty={{ icon: "wallet", title: "Nothing here yet", note: "Whatever you send and receive shows up here." }}
           className="lg:col-span-7 lg:last:first:col-span-12"
         />
@@ -60,7 +65,10 @@ function Purse({ member }: { member: Member }) {
       <h1 className="text-[15.5px] text-pewter">Your balance</h1>
       <p className="mt-1.5 flex items-baseline gap-3 text-[58px] font-medium leading-none tracking-[-0.045em] tabular-nums sm:text-[80px]">
         {balance === null ? <span aria-hidden className="skeleton !h-[0.8em] !w-[3em] rounded-field" /> : <LiveValue value={usdcOf(balance)} />}
-        <span className="text-[20px] tracking-normal text-ash sm:text-[24px]">USDC</span>
+        <span className="whitespace-nowrap text-[20px] tracking-normal text-ash sm:text-[24px]">
+          <Coin of="USDC" className="mr-2 inline-block h-[1.15em] w-[1.15em] align-[-0.2em]" />
+          USDC
+        </span>
       </p>
       <p className="mt-4 flex items-center gap-1 text-[15.5px] text-pewter">
         <span className="min-w-0 truncate">{lightningAddress}</span>
@@ -151,7 +159,7 @@ function Tour() {
       hue: hueOf("provider"),
       title: "Watch a provider do nothing",
       note: "Your money comes back, with some of its own.",
-      done: ({ type, state, drill }) => type === "payment" && drill && state === "refunded",
+      done: (transfer) => transfer.type === "payment" && transfer.drill && transfer.state === "refunded",
       go: () => open("send", { draft: { ...SHOP, drill: true } }),
     },
     {

@@ -8,6 +8,7 @@ import { SheetBody, SheetHead } from "@/components/ui/Sheet";
 import { place } from "@/lib/places";
 
 const REST = [
+  { ...place("links"), note: "A bill you can send in a chat" },
   { ...place("airtime"), note: "Top up a phone" },
   { ...place("cash-out"), note: "To a bank or mobile money, soon" },
   { ...place("provider"), note: "Who carries the payments, and what it stands to lose" },

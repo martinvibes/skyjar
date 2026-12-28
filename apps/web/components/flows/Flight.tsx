@@ -24,6 +24,8 @@ export type Pose = {
 };
 
 const READY: Pose = { night: "empty", dawn: "empty" };
+/** Whole, and off it goes. */
+export const DONE: Pose = { night: "full", dawn: "full", end: "done" };
 
 const BADGES: Record<NonNullable<Pose["end"]>, { icon: IconName; color: string }> = {
   done: { icon: "check", color: "bg-mint" },
@@ -96,12 +98,12 @@ export function poseOfPayment({ state, kind, drill }: Payment): Pose {
       return drill ? { night: "full", dawn: "empty" } : { night: "full", dawn: "filling", spark: true };
     case "paid":
     case "settled":
-      return { night: "full", dawn: "full", end: "done" };
+      return DONE;
     case "cancelling":
     case "refunding":
       return { night: drill ? "full" : "leaving", dawn: "empty" };
     case "refunded":
-      return drill ? { night: "full", dawn: "full", end: "done" } : { night: "full", dawn: "empty", end: "returned" };
+      return drill ? DONE : { night: "full", dawn: "empty", end: "returned" };
     case "failed":
       return kind === "usdc" ? { ...READY, end: "failed" } : { night: "leaving", dawn: "empty", end: "failed" };
   }
@@ -117,7 +119,7 @@ export function poseOfIncoming({ state }: Incoming): Pose {
     case "delivered":
     case "settled":
     case "made_good":
-      return { dawn: "full", night: "full", end: "done" };
+      return DONE;
     case "kept":
       return { dawn: "full", night: "empty", end: "failed" };
     case "returning":

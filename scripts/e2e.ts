@@ -30,7 +30,9 @@ import {
   termsHash,
   toHex,
   toStroops,
+  type Activity,
   type Deployment,
+  type Deposit,
   type Incoming,
 } from "@skyjar/sdk";
 
@@ -99,7 +101,7 @@ const stories: Record<string, () => Promise<void>> = {
     const payment = await ada.pay({ to: name, usdc: "12.5" }, { most: "12.5" });
     assert.equal(payment.state, "settled", payment.problem ?? "");
     assert.equal((await ben.balance()) - before, toStroops("12.5"));
-    assert.equal((await ben.activity()).length, 1, "and Ben sees it");
+    assert.equal((await paymentsOf(ben)).length, 1, "and Ben sees it");
   },
 
   async "takes USDC from a wallet that has never heard of Skyjar, and pays it back"() {
@@ -118,6 +120,8 @@ const stories: Record<string, () => Promise<void>> = {
     transaction.sign(zoe);
     await submit(server, transaction);
     assert.equal(fromStroops(await ada.balance()), "120");
+    const deposit = await depositOf(ada);
+    assert.deepEqual([deposit.from, deposit.amount], [zoe.publicKey(), "20"], "and Ada's activity says who sent it");
 
     const payment = await ada.pay({ to: zoe.publicKey(), usdc: "7.5" }, { most: "7.5" });
     assert.equal(payment.state, "settled", payment.problem ?? "");
@@ -135,7 +139,7 @@ const stories: Record<string, () => Promise<void>> = {
     const paid = await ben.incoming(asked.hash);
     assert.equal(paid.state, "settled", "Ben's invoice says so too");
     assert.equal(paid.preimage, null, "but gives out no receipt that could be used against the provider");
-    assert.equal((await ben.activity()).length, 1, "and Ben sees it once");
+    assert.equal((await paymentsOf(ben)).length, 1, "and Ben sees it once");
     await assert.rejects(ada.prepare({ to: asked.invoice }), /used or has expired/);
     assert.equal((await ben.sandbox.pay(asked)).status, "failed", "Lightning money for it goes back");
   },
@@ -288,6 +292,25 @@ async function paidByTestWallet(receiver: Skyjar, asked: Incoming): Promise<Inco
   const sent = await receiver.sandbox.pay(asked);
   assert.equal(sent.status, "succeeded", sent.reason ?? "");
   return receiver.follow(asked);
+}
+
+function isDeposit(one: Activity): one is Deposit {
+  return one.type === "deposit";
+}
+
+/** What went through Skyjar, without the test dollars that everyone starts with. */
+async function paymentsOf(person: Skyjar): Promise<Activity[]> {
+  return (await person.activity()).filter((one) => !isDeposit(one));
+}
+
+/** The first USDC from outside. The server reads along with Stellar, so it is a few seconds behind. */
+async function depositOf(person: Skyjar): Promise<Deposit> {
+  for (let tries = 0; tries < 30; tries++) {
+    const found = (await person.activity()).filter(isDeposit).find(({ gift }) => !gift);
+    if (found) return found;
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+  throw new Error("The deposit does not show up in the activity.");
 }
 
 async function getJson(url: string): Promise<any> {

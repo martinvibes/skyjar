@@ -1,4 +1,5 @@
 export * from "./agent";
+export * from "./airtime";
 export * from "./api";
 export * from "./bytes";
 export * from "./calls";

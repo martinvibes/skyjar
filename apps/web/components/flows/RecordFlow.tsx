@@ -7,7 +7,9 @@ import { useFlows, useMember } from "@/components/flows/FlowsProvider";
 import { InvoiceCode } from "@/components/money/InvoiceCode";
 import { TransferView } from "@/components/money/TransferView";
 import { useMoney, useOnScreen } from "@/components/session/MoneyProvider";
+import { Named } from "@/components/ui/Brand";
 import { Button, ButtonLink } from "@/components/ui/Button";
+import { CopyId } from "@/components/ui/Copy";
 import { Empty, type Fact } from "@/components/ui/Page";
 import { SheetBody, SheetHead } from "@/components/ui/Sheet";
 import { dayOf, timeOf, usdc } from "@/lib/format";
@@ -59,13 +61,20 @@ export default function RecordFlow({ id }: FlowProps["record"]) {
 
 function factsOf(transfer: Transfer, address: string): Fact[] {
   const when = { label: "When", value: `${dayOf(transfer.createdAt)}, ${timeOf(transfer.createdAt)}` };
+  if (transfer.type === "deposit") return [...(transfer.gift ? [] : [{ label: "From", value: <CopyId id={transfer.from} what="the address" /> }]), when];
   if (transfer.type === "incoming") return [...(transfer.note ? [{ label: "For", value: transfer.note }] : []), when];
   if (transfer.payer !== address) return [when];
-  return [{ label: "You paid", value: `${usdc(transfer.amount)} USDC` }, ...(transfer.kind === "usdc" ? [] : [{ label: "Fee", value: `${usdc(transfer.fee)} USDC, included` }]), when];
+  return [
+    ...(transfer.airtime ? [{ label: "Operator", value: <Named brand={transfer.airtime.operator} /> }] : []),
+    { label: "You paid", value: `${usdc(transfer.amount)} USDC` },
+    ...(transfer.kind === "usdc" ? [] : [{ label: "Fee", value: `${usdc(transfer.fee)} USDC, included` }]),
+    when,
+  ];
 }
 
 /** What to look a payment up by, when the contract has something on it. */
 function referenceOf(transfer: Transfer): string | null {
+  if (transfer.type === "deposit") return null;
   if (transfer.type === "payment") return transfer.airtime?.order ?? (transfer.kind === "lightning" ? transfer.hash : null);
   return transfer.preimage !== null || transfer.drill ? transfer.hash : null;
 }

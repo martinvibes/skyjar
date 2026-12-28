@@ -3,6 +3,7 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
+import { Coin, Flag } from "@/components/ui/Brand";
 import { Spinner } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { tidyAmount } from "@/lib/amount";
@@ -95,6 +96,12 @@ export function TextArea({ label, problem, hint, aside, attempt, className = "",
   );
 }
 
+const SIGNS: Record<string, React.ReactNode> = {
+  USDC: <Coin of="USDC" />,
+  sats: <Coin of="sats" />,
+  naira: <Flag currency="NGN" className="h-[22px] w-[22px]" />,
+};
+
 /** Money, in digits big enough to read twice. */
 export function AmountField({
   value,
@@ -123,7 +130,10 @@ export function AmountField({
             placeholder="0"
             className={`h-[76px] text-[40px] font-medium tabular-nums tracking-tight disabled:text-smoke ${INPUT}`}
           />
-          <span className="text-[17px] font-medium text-ash">{unit}</span>
+          <span className="flex items-center gap-2 text-[17px] font-medium text-ash">
+            {SIGNS[unit]}
+            {unit}
+          </span>
         </>
       )}
     </Frame>

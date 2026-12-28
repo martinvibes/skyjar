@@ -2,9 +2,11 @@
 
 "use client";
 
+import type { CashOut } from "@skyjar/sdk";
 import { Tag } from "@/components/Tag";
+import { Brand, Flag } from "@/components/ui/Brand";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { Empty, Facts, Loading, PageHeader, Section } from "@/components/ui/Page";
+import { Empty, Loading, PageHeader, Section } from "@/components/ui/Page";
 import { hueOf } from "@/lib/places";
 import { visitor } from "@/lib/skyjar";
 import { useLive } from "@/lib/useLive";
@@ -18,6 +20,28 @@ const PLAN = [
   { title: "The provider is paid", note: "Or you get your dollars back, if the payout fails." },
 ];
 
+/** One country, and who could hand out the money there. */
+function Corridor({ currency, country, methods, places, reach }: CashOut["corridors"][number]) {
+  const others = reach - places.length;
+  return (
+    <li className="flex animate-appear flex-wrap items-center gap-x-4 gap-y-3 py-4">
+      <Flag currency={currency} />
+      <span className="min-w-[8rem] flex-1">
+        <span className="block text-[16px] font-medium">{country}</span>
+        <span className="block text-[14px] leading-[20px] text-ash">
+          {currency}, {methods.join(" or ").toLowerCase()}
+        </span>
+      </span>
+      <span className="flex w-full flex-wrap items-center gap-1.5 pl-[60px] sm:w-auto sm:pl-0">
+        {places.map((name) => (
+          <Brand key={name} name={name} alone className="h-7 w-7 rounded-[8px]" />
+        ))}
+        {others > 0 ? <span className="ml-1 text-[14px] tabular-nums text-ash">+{others}</span> : null}
+      </span>
+    </li>
+  );
+}
+
 export function CashOutScreen() {
   const { data, problem, reload } = useLive(load, 300_000);
   return (
@@ -28,7 +52,11 @@ export function CashOutScreen() {
       <div className="grid gap-14 lg:grid-cols-12">
         <Section title="Where it will pay out" note="The places Paycrest already reaches." className="lg:col-span-7">
           {data ? (
-            <Facts rows={data.corridors.map(({ currency, country, methods }) => ({ label: country, value: <span className="font-normal text-pewter">{`${currency}, ${methods.join(" or ")}`}</span> }))} />
+            <ul className="divide-y divide-white/[0.07] border-y border-white/[0.07]">
+              {data.corridors.map((corridor) => (
+                <Corridor key={corridor.currency} {...corridor} />
+              ))}
+            </ul>
           ) : problem ? (
             <Empty icon="alert" title="The list could not be loaded" note={problem}>
               <Button look="soft" size="sm" onClick={() => void reload()}>

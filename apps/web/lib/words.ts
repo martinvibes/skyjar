@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { toStroops, type Incoming, type Payment } from "@skyjar/sdk";
+import { toStroops, type Activity, type Deposit, type Incoming, type Payment } from "@skyjar/sdk";
 import type { Tone } from "@/components/Tag";
 import type { IconName } from "@/components/ui/Icon";
 import type { Notice } from "@/components/ui/toast";
-import { naira, sats, usdc, usdcOf, whoIs } from "@/lib/format";
+import { naira, sats, shortAddress, usdc, usdcOf, whoIs } from "@/lib/format";
 
 // What a payment is called on screen, at every point of its life. The states
 // themselves are explained in packages/sdk/src/api.ts.
 
 /** Money that went out, or money that came in. */
-export type Transfer = Payment | Incoming;
+export type Transfer = Activity;
 
 export type Word = {
   text: string;
@@ -48,6 +48,10 @@ export function wordFor(transfer: Transfer): Word {
   return transfer.type === "payment" ? GOING_OUT[transfer.state] : COMING_IN[transfer.state];
 }
 
+/** Which way the money goes, for whoever has this address. */
+export const cameIn = (transfer: Transfer, address: string): boolean => transfer.type !== "payment" || transfer.payer !== address;
+export const wentOut = (transfer: Transfer, address: string): boolean => !cameIn(transfer, address);
+
 /** Over, as far as people are concerned. What may still follow is the contract
  *  paying the provider back, and nobody has to wait for that. */
 const ENDED: ReadonlySet<string> = new Set<Transfer["state"]>([
@@ -72,7 +76,7 @@ export const hasArrived = ({ state }: { state: string }): boolean => ARRIVED.has
 /** Something is happening to it right now. An invoice nobody has paid yet can wait. */
 export const isMoving = (transfer: Transfer): boolean => !hasEnded(transfer) && transfer.state !== "waiting";
 
-export const idOf = (transfer: Transfer): string => (transfer.type === "payment" ? transfer.id : transfer.hash);
+export const idOf = (transfer: Transfer): string => (transfer.type === "incoming" ? transfer.hash : transfer.id);
 
 /** What a payment moved, in stroops. A deposit that has to pay for a theft pays a tenth extra. A lock pays what is in it. */
 export function movedBy(transfer: Transfer): bigint {
@@ -143,8 +147,14 @@ export function storyOfIncoming(incoming: Incoming, receiver?: string): Story {
   }
 }
 
+function storyOfDeposit({ from, amount, gift }: Deposit): Story {
+  if (gift) return { title: `You got ${usdc(amount)} test dollars`, note: "Skyjar gave them to you to try things with." };
+  return { title: `You got ${usdc(amount)} USDC`, note: `${shortAddress(from)} sent them straight to your Stellar address.` };
+}
+
 /** The story of a transfer, told to whoever has this address. */
 export function storyOf(transfer: Transfer, address: string): Story {
+  if (transfer.type === "deposit") return storyOfDeposit(transfer);
   if (transfer.type === "incoming") return storyOfIncoming(transfer);
   if (transfer.payer !== address) return { title: `You got ${usdc(transfer.amount)} USDC`, note: "Straight from another Skyjar wallet." };
   return storyOfPayment(transfer);
@@ -152,21 +162,25 @@ export function storyOf(transfer: Transfer, address: string): Story {
 
 /** The same as news, for the corner of the screen. */
 export function newsOf(transfer: Transfer, address: string): { kind: "success" | "problem" | "info"; notice: Notice } | null {
-  if (transfer.state === "expired") return null;
+  // Test dollars are asked for, and whoever asks is told right there.
+  if (transfer.state === "expired" || (transfer.type === "deposit" && transfer.gift)) return null;
   const { tone } = wordFor(transfer);
   const good = tone === "ok" || (transfer.type === "payment" && transfer.drill && transfer.state === "refunded");
   return { kind: good ? "success" : tone === "stop" ? "problem" : "info", notice: storyOf(transfer, address) };
 }
 
-/** One line of the activity: who or what for, how, and which way it went. */
-export function lineOf(transfer: Transfer, address: string): { title: string; how: string; icon: IconName; sign: "+" | "−" } {
+/** One line of the activity: who or what for, how, and whose logo or which sign goes with it. */
+export function lineOf(transfer: Transfer, address: string): { title: string; how: string; icon: IconName; brand?: string } {
+  if (transfer.type === "deposit") {
+    return transfer.gift ? { title: "Test dollars", how: "From Skyjar", icon: "plus" } : { title: "Deposit", how: `From ${shortAddress(transfer.from)}`, icon: "in" };
+  }
   if (transfer.type === "incoming") {
     const direct = transfer.preimage === null && transfer.state === "settled";
-    return { title: transfer.note || "Someone paid you", how: direct ? "From a Skyjar wallet" : "Over Lightning", icon: "in", sign: "+" };
+    return { title: transfer.note || "Someone paid you", how: direct ? "From a Skyjar wallet" : "Over Lightning", icon: "in" };
   }
-  if (transfer.payer !== address) return { title: "Someone paid you", how: "From a Skyjar wallet", icon: "in", sign: "+" };
-  const how = { lightning: "Over Lightning", usdc: "Straight in USDC", airtime: "Airtime" }[transfer.kind];
-  return { title: whoIs(transfer.recipient), how, icon: transfer.kind === "airtime" ? "phone" : "out", sign: "−" };
+  if (transfer.payer !== address) return { title: "Someone paid you", how: "From a Skyjar wallet", icon: "in" };
+  if (transfer.airtime) return { title: transfer.airtime.phone, how: `${transfer.airtime.operator} airtime`, icon: "phone", brand: transfer.airtime.operator };
+  return { title: whoIs(transfer.recipient), how: transfer.kind === "usdc" ? "Straight in USDC" : "Over Lightning", icon: "out" };
 }
 
 /** Which Lightning the provider is on. Its node calls the networks what Bitcoin does. */

@@ -2,6 +2,7 @@
 
 /** The app's signs, drawn in one line weight in a 24×24 box. */
 const PATHS = {
+  activity: "M4.6 10A7.7 7.7 0 1 1 5 15.2M4.2 5.6V10h4.4M12 8v4.4l2.9 1.7",
   alert: "M12 7.5v6M12 17h.01",
   back: "M14.5 5.5 8 12l6.5 6.5",
   bank: "M4 10 12 5l8 5M6.5 10.5v6M10.2 10.5v6M13.8 10.5v6M17.5 10.5v6M4 19.5h16",

@@ -1,9 +1,10 @@
-import type { Account, Incoming, Payment } from "@skyjar/sdk";
+import type { Account, Activity } from "@skyjar/sdk";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { showPayment } from "../flows/payments";
 import { readUsdc } from "../flows/recipients";
 import type { Services } from "../services";
+import { showDeposit } from "../stellar/deposits";
 import { field, limit, once, readBody } from "./http";
 
 const RECENT = "ORDER BY created_at DESC LIMIT 100";
@@ -49,13 +50,14 @@ export function peopleRoutes({ chain, sessions, names, links, wallets, incomings
       const me = signedIn(c);
       // A payment that answers someone's invoice is in their list already, as that invoice.
       const mine = "(payer = ? AND state != 'signing') OR (receiver = ? AND state = 'settled' AND hash IS NULL)";
-      const activity: (Payment | Incoming)[] = [
+      const activity: Activity[] = [
         ...store.payments
           .find(`${mine} ${RECENT}`, me, me)
           .map((row) => showPayment(row, chain.address)),
         ...store.incoming
           .find(`receiver = ? AND state NOT IN ('waiting', 'expired') ${RECENT}`, me)
           .map((row) => incomings.show(row)),
+        ...store.deposits.find(`receiver = ? ${RECENT}`, me).map((row) => showDeposit(row, chain.address)),
       ];
       return c.json(activity.sort((a, b) => b.createdAt - a.createdAt));
     })

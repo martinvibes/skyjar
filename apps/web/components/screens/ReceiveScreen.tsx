@@ -11,7 +11,7 @@ import { useSession } from "@/components/session/SessionProvider";
 import { Button } from "@/components/ui/Button";
 import { Card, PageHeader, RowButton, Section } from "@/components/ui/Page";
 import { hueOf } from "@/lib/places";
-import type { Transfer } from "@/lib/words";
+import { cameIn } from "@/lib/words";
 
 export function ReceiveScreen() {
   const gate = useGate();
@@ -31,12 +31,10 @@ export function ReceiveScreen() {
           <RowButton icon="alert" hue={hueOf("cash-out")} title="Catch a provider that steals" note="It keeps a payment that was yours. A receipt makes the contract take it back." onClick={() => gate(() => open("cheat"))} />
         </Section>
       </div>
-      <History title="Received" keep={isReceived} empty={{ icon: "in", title: "Nothing received yet", note: "Give someone your address, or ask for an amount and pay it with the test wallet." }} />
+      <History title="Received" keep={cameIn} empty={{ icon: "in", title: "Nothing received yet", note: "Give someone your address, or ask for an amount and pay it with the test wallet." }} />
     </div>
   );
 }
-
-const isReceived = (transfer: Transfer, address: string) => transfer.type === "incoming" || transfer.payer !== address;
 
 function Address() {
   const { member } = useSession();

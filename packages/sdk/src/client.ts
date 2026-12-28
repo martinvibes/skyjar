@@ -1,5 +1,6 @@
 import type {
   Account,
+  Activity,
   CashOut,
   Incoming,
   InvoiceRequest,
@@ -98,7 +99,7 @@ export class Skyjar {
   }
 
   /** Everything you sent and received, newest first. */
-  activity(): Promise<(Payment | Incoming)[]> {
+  activity(): Promise<Activity[]> {
     return this.get("/v1/me/activity");
   }
 

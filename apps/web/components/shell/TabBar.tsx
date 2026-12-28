@@ -8,7 +8,7 @@ import { useFlows } from "@/components/flows/FlowsProvider";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { place } from "@/lib/places";
 
-const TABS = [place("wallet"), place("send"), place("receive"), place("links")];
+const TABS = [place("wallet"), place("activity"), place("send"), place("receive")];
 
 /** The bottom of a phone: the four screens people use most, and the rest behind one more. */
 export function TabBar() {

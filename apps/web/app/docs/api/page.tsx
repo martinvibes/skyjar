@@ -29,7 +29,7 @@ const PEOPLE: Route[] = [
   ["POST /v1/session", "Send the signature, and get a token for a week"],
   ["GET /v1/me", "Your address, your name and your Lightning address"],
   ["PUT /v1/me/name", "Choose your name"],
-  ["GET /v1/me/activity", "The last 100 payments, in and out"],
+  ["GET /v1/me/activity", "The last 100 payments, in and out, and the USDC that came from outside"],
   ["GET, POST /v1/me/links", "Your payment links, or a new one"],
   ["DELETE /v1/me/links/:id", "Close one"],
 ];

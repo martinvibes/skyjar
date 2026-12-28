@@ -2,9 +2,11 @@
 
 "use client";
 
+import { dialled, operatorOf } from "@skyjar/sdk";
 import { usePrice } from "@/components/money/usePrice";
 import { useRecipient } from "@/components/money/useRecipient";
 import { Alert } from "@/components/ui/Alert";
+import { Brand } from "@/components/ui/Brand";
 import { Button } from "@/components/ui/Button";
 import { AmountField, Finding, TextField } from "@/components/ui/Field";
 import { useForm } from "@/components/ui/useForm";
@@ -13,20 +15,24 @@ import { naira } from "@/lib/format";
 const AMOUNTS = [200, 500, 1_000, 2_000];
 const LEAST = 50;
 const MOST = 50_000;
+const DIGITS = 11;
 const EXAMPLE = "0803 123 4567";
+/** Whose logo is there before anyone has typed. */
+const MOST_COMMON = "MTN";
 
 export type TopUp = { phone: string; ngn: string };
 
 /** Which phone, and how much. */
 export function AirtimeForm({ topUp, onTopUp, back }: { topUp: TopUp; onTopUp: (topUp: TopUp) => void; back?: () => void }) {
   const { phone, ngn } = topUp;
-  const { found, problem: unknown, looking } = useRecipient(phone);
+  const unfinished = isUnfinished(phone);
+  const { found, problem: unknown, looking } = useRecipient(unfinished ? "" : phone);
   const { busy, trouble, ask, forget } = usePrice();
   const operator = found?.kind === "airtime" ? found.operator : null;
   const wrong = unknown || (found && !operator) ? "That is not a Nigerian mobile number." : null;
 
   const { form, attempt, problem, submit } = useForm({
-    phone: phone.trim() === "" ? "Type the number to top up." : wrong,
+    phone: phone.trim() === "" ? "Type the number to top up." : unfinished ? `That number is too short. It has ${DIGITS} digits.` : wrong,
     ngn: problemWithNaira(ngn),
   });
 
@@ -47,6 +53,7 @@ export function AirtimeForm({ topUp, onTopUp, back }: { topUp: TopUp; onTopUp: (
         problem={wrong ?? problem("phone")}
         attempt={attempt}
         hint={operator ? <span className="text-mint">{operator}</span> : "Any Nigerian mobile number."}
+        before={<OperatorLogo phone={phone} />}
         aside={
           phone === "" ? (
             <button type="button" onClick={() => change({ phone: EXAMPLE })} className="shrink-0 font-semibold text-sky hover:underline">
@@ -72,6 +79,18 @@ export function AirtimeForm({ topUp, onTopUp, back }: { topUp: TopUp; onTopUp: (
       </div>
     </form>
   );
+}
+
+/** The first four digits say whose number it is, so the logo does not wait for the rest. */
+function OperatorLogo({ phone }: { phone: string }) {
+  const operator = operatorOf(phone) ?? MOST_COMMON;
+  return <Brand key={operator} name={operator} className="-ml-1.5 h-[38px] w-[38px] animate-pop rounded-[11px]" />;
+}
+
+/** A number that starts well is not wrong yet, so nobody is told off while they type. */
+function isUnfinished(phone: string): boolean {
+  const { length } = dialled(phone);
+  return length < DIGITS && (length < 4 || operatorOf(phone) !== null);
 }
 
 function problemWithNaira(ngn: string): string | null {

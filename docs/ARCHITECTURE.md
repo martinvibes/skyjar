@@ -247,6 +247,14 @@ everyone who asked. So the rate travels in the callback's address, sealed with a
 only the server has ([seal.ts](../services/api/src/seal.ts)). Sessions and the
 sandbox's paid passes are sealed in the same way.
 
+## Deposits from outside
+
+Anyone can send USDC to someone's Stellar address without going near Skyjar. Nobody
+tells the API about it, so it reads along with every USDC transfer on Stellar, keeps
+the ones that went to someone it knows, and remembers how far it has read
+([deposits.ts](../services/api/src/stellar/deposits.ts)). This is only for the list of
+what happened. What someone has is always asked from Stellar itself.
+
 ## Prices and limits
 
 The price of bitcoin is the middle one of Coinbase, Kraken and Bitstamp. At least two

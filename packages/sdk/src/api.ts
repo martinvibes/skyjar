@@ -173,6 +173,25 @@ export interface InvoiceRequest {
   drill?: boolean;
 }
 
+/** USDC that came straight to someone's account on Stellar, from outside Skyjar. */
+export interface Deposit {
+  type: "deposit";
+  id: string;
+  /** Stellar has finished with it by the time we see it. */
+  state: "settled";
+  receiver: string;
+  /** The Stellar address it came from. */
+  from: string;
+  amount: string;
+  /** Test networks only: it is what `sandbox.usdc` gave them. */
+  gift: boolean;
+  tx: string;
+  createdAt: number;
+}
+
+/** One thing that happened to someone's money. */
+export type Activity = Payment | Incoming | Deposit;
+
 /** A page anyone can pay on. */
 export interface PayLink {
   id: string;
@@ -224,5 +243,13 @@ export interface CashOut {
   /** Nothing is paid out yet, and nothing here pretends otherwise. */
   status: "in the works";
   partner: string;
-  corridors: { currency: string; country: string; methods: string[] }[];
+  corridors: {
+    currency: string;
+    country: string;
+    methods: string[];
+    /** Some of the banks and mobile money services there. */
+    places: string[];
+    /** How many there are in all. */
+    reach: number;
+  }[];
 }
