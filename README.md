@@ -18,7 +18,7 @@ with test money and has not been audited.
 
 | | |
 |---|---|
-| Website | Going up at <https://skyjar.vercy.fun>. Until it answers, `npm install && npm run dev` gives you the same site on the public backend |
+| Website | <https://skyjar.vercy.fun>. `npm install && npm run dev` gives you the same site on your own machine, on the public backend |
 | API | <https://api-production-fad32692.up.railway.app/v1/status> |
 | Contract | [`CCXCGYWQFBIKY72ERKH36CMBXNIL5OEURP7TS52QX6JOHRNHNTOR5AEY`](https://stellar.expert/explorer/testnet/contract/CCXCGYWQFBIKY72ERKH36CMBXNIL5OEURP7TS52QX6JOHRNHNTOR5AEY) |
 | Documentation | On the website under `/docs`, and [docs/](docs) for the technical side |

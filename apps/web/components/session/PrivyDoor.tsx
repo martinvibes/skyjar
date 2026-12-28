@@ -2,7 +2,7 @@
 
 "use client";
 
-import { PrivyProvider, usePrivy } from "@privy-io/react-auth";
+import { PrivyProvider, usePrivy, type PrivyClientConfig } from "@privy-io/react-auth";
 import { useCreateWallet, useExportWallet, useSignRawHash } from "@privy-io/react-auth/extended-chains";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fromHex, hashSigner, toHex } from "@skyjar/sdk";
@@ -23,11 +23,18 @@ export type Privy = {
   exportKey: () => Promise<void>;
 };
 
+/** Which ways in there are is set in Privy's dashboard, all but one: Solana
+ *  wallets need more of Solana's code than this page should carry. */
+const CONFIG: PrivyClientConfig = {
+  appearance: { theme: "dark", accentColor: hueOf("you") as `#${string}`, walletChainType: "ethereum-only" },
+  externalWallets: { solana: { connectors: { onMount: () => {}, onUnmount: () => {}, get: () => [] } } },
+};
+
 /** Privy sits beside the app, not around it, so the app does not wait for its
  *  code to load. Whatever changes here is handed to the session. */
 export default function PrivyDoor({ appId, onChange }: { appId: string; onChange: (privy: Privy) => void }) {
   return (
-    <PrivyProvider appId={appId} config={{ appearance: { theme: "dark", accentColor: hueOf("you") as `#${string}` } }}>
+    <PrivyProvider appId={appId} config={CONFIG}>
       <ThroughPrivy onChange={onChange} />
     </PrivyProvider>
   );
