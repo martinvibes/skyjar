@@ -4,7 +4,7 @@ import { toStroops, type Incoming, type Payment } from "@skyjar/sdk";
 import type { Tone } from "@/components/Tag";
 import type { IconName } from "@/components/ui/Icon";
 import type { Notice } from "@/components/ui/toast";
-import { naira, sats, usdc, usdcOf } from "@/lib/format";
+import { naira, sats, usdc, usdcOf, whoIs } from "@/lib/format";
 
 // What a payment is called on screen, at every point of its life. The states
 // themselves are explained in packages/sdk/src/api.ts.
@@ -90,7 +90,7 @@ export function storyOfPayment({ state, kind, recipient, amount, bond, msat, air
     case "signing":
       return { title: "Waiting for your signature", note: `It allows ${dollars} for this one payment, and nothing else.` };
     case "submitted":
-      if (kind === "usdc") return { title: "Sending your dollars", note: `${dollars}, straight to ${recipient}.` };
+      if (kind === "usdc") return { title: "Sending your dollars", note: `${dollars}, straight to ${whoIs(recipient)}.` };
       return { title: "Locking your dollars", note: `A contract holds your ${usdc(amount)}, and ${usdc(bond)} of the provider's own money next to it.` };
     case "locked":
     case "paying":
@@ -100,7 +100,7 @@ export function storyOfPayment({ state, kind, recipient, amount, bond, msat, air
     case "paid":
     case "settled":
       if (airtime) return { title: `${naira(airtime.ngn)} of airtime sent`, note: `${airtime.phone} has it. You paid ${dollars}.` };
-      return { title: "Paid", note: `${recipient} got ${kind === "usdc" ? dollars : `${sats(msat ?? 0)} sats`}.` };
+      return { title: "Paid", note: `${whoIs(recipient)} got ${kind === "usdc" ? dollars : `${sats(msat ?? 0)} sats`}.` };
     case "cancelling":
       return { title: "It could not be paid", note: "Your dollars are on their way back to you." };
     case "refunding":
@@ -166,7 +166,7 @@ export function lineOf(transfer: Transfer, address: string): { title: string; ho
   }
   if (transfer.payer !== address) return { title: "Someone paid you", how: "From a Skyjar wallet", icon: "in", sign: "+" };
   const how = { lightning: "Over Lightning", usdc: "Straight in USDC", airtime: "Airtime" }[transfer.kind];
-  return { title: transfer.recipient, how, icon: transfer.kind === "airtime" ? "phone" : "out", sign: "−" };
+  return { title: whoIs(transfer.recipient), how, icon: transfer.kind === "airtime" ? "phone" : "out", sign: "−" };
 }
 
 /** Which Lightning the provider is on. Its node calls the networks what Bitcoin does. */
@@ -177,4 +177,11 @@ export function nameOfLightning(network: string): string {
     regtest: "A private test network",
   };
   return names[network] ?? network;
+}
+
+/** Which wallets can pay into it. While it is a test network, that is not all of them. */
+export function whoCanPay(network?: string | null): string | null {
+  if (network === "regtest") return "This is Lightning on a private test network, so real wallets such as Cash App cannot pay it yet.";
+  if (network === "signet") return "This is Lightning on Mutinynet, a public test network. Use a wallet that is set to it.";
+  return null;
 }

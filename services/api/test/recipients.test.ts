@@ -12,6 +12,7 @@ const { hash: HASH } = incoming();
 const INVOICE = `lnbcrt50u1${"q".repeat(60)}`;
 
 let store: Store;
+let open: Set<string>;
 let links: Links;
 let recipients: Recipients;
 
@@ -19,9 +20,17 @@ beforeEach(() => {
   store = new Store(":memory:");
   const names = new Names(store, DOMAIN);
   links = new Links(store, names, `https://${DOMAIN}`);
+  open = new Set([BEN]);
+  const wallets = { canHoldUsdc: async (address: string) => open.has(address) };
   const chain = { contract: { invoice: async () => ({ nodeId: OURS, paymentHash: HASH, msat: 10_000_000n }) } };
   const provider = { ready: () => ({ node: { network: "regtest", node_id: OURS } }) };
-  recipients = new Recipients(DOMAIN, store, chain as never, provider as never, names, links, null);
+  recipients = new Recipients(DOMAIN, store, chain as never, wallets, provider as never, names, links, null);
+});
+
+test("a Stellar address that cannot take USDC is refused before anyone sees a price", async () => {
+  const to = await recipients.find(BEN);
+  assert.equal(to.kind === "usdc" && to.receiver, BEN);
+  await assert.rejects(recipients.find(ADA), /cannot take our test USDC yet/);
 });
 
 test("an invoice made on Skyjar is paid straight to whoever it is for", async () => {
@@ -52,5 +61,4 @@ test("a price that was agreed on is worthless once somebody else has paid", () =
   assert.throws(() => recipients.stillOwed(throughLink), /closed/);
 
   recipients.stillOwed(payment({ hash: "99".repeat(32) }));
-  assert.ok(ADA);
 });

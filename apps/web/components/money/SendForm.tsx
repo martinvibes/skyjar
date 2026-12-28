@@ -15,7 +15,7 @@ import { AmountField, Finding, TextField } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { useForm } from "@/components/ui/useForm";
 import { exactAmount, problemWithAmount, tooMuch } from "@/lib/amount";
-import { sats, usdc, usdcOf } from "@/lib/format";
+import { sats, usdc, usdcOf, whoIs } from "@/lib/format";
 import { useStatus } from "@/lib/useStatus";
 
 const HOW: Record<Recipient["kind"], string> = {
@@ -68,10 +68,10 @@ export function SendForm({ draft, onDraft, back }: { draft: Draft; onDraft: (dra
         hint={
           found ? (
             <span className="text-mint">
-              {found.label}, {HOW[found.kind]}
+              {whoIs(found.label)}, {HOW[found.kind]}
             </span>
           ) : (
-            "A Lightning invoice or address, a $cashtag, or a Skyjar name."
+            "A Lightning or Stellar address, an invoice, a $cashtag or a Skyjar name."
           )
         }
         aside={

@@ -3,7 +3,7 @@
 "use client";
 
 import { useState } from "react";
-import type { Incoming, Skyjar, Status } from "@skyjar/sdk";
+import type { Incoming, Skyjar } from "@skyjar/sdk";
 import { Button } from "@/components/ui/Button";
 import { CopyButton } from "@/components/ui/Copy";
 import { invoiceCode, Qr } from "@/components/ui/Qr";
@@ -12,6 +12,7 @@ import { explain } from "@/lib/explain";
 import { sats, span, usdc } from "@/lib/format";
 import { useNow } from "@/lib/useNow";
 import { useStatus } from "@/lib/useStatus";
+import { whoCanPay } from "@/lib/words";
 
 /** An invoice waiting to be paid: the code to scan, and what it asks for. */
 export function InvoiceCode({ skyjar, invoice, receiver }: { skyjar: Skyjar; invoice: Incoming; receiver?: string }) {
@@ -30,7 +31,7 @@ export function InvoiceCode({ skyjar, invoice, receiver }: { skyjar: Skyjar; inv
         <CopyButton text={invoice.invoice} label="Copy the invoice" className="w-full" />
       </div>
       <p className="mx-auto mt-4 max-w-[340px] text-[13.5px] leading-5 text-ash">
-        Good for <TimeLeft until={invoice.expiresAt} />. {whoCanPay(status)}
+        Good for <TimeLeft until={invoice.expiresAt} />. {whoCanPay(status?.lightningNetwork)}
       </p>
     </div>
   );
@@ -62,11 +63,4 @@ function PayIt({ skyjar, invoice }: { skyjar: Skyjar; invoice: Incoming }) {
 function TimeLeft({ until }: { until: number }) {
   const left = Math.max(0, until - Math.floor(useNow() / 1000));
   return <span className="tabular-nums">{span(left)}</span>;
-}
-
-/** Which wallets can scan this. The Lightning side is a test network too. */
-function whoCanPay(status: Status | null): string {
-  if (!status?.lightningNetwork) return "";
-  if (status.lightningNetwork === "regtest") return "This Lightning network is a private test, so only the test wallet can reach it.";
-  return "This is Lightning on Mutinynet, a public test network. Use a wallet that is set to it.";
 }

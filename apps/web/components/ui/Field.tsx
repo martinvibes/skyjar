@@ -48,7 +48,7 @@ function Frame({ label, problem, hint, aside, attempt = 0, children }: Framed & 
         {children({ id, "aria-invalid": wrong, "aria-describedby": `${id}-line` })}
       </div>
       <div className="flex min-h-7 items-start justify-between gap-4 pt-2 text-[13.5px] leading-5">
-        <p id={`${id}-line`} aria-live="polite" className={`min-w-0 ${wrong ? "text-rose" : "text-ash"}`}>
+        <p id={`${id}-line`} aria-live="polite" className={`min-w-0 break-words ${wrong ? "text-rose" : "text-ash"}`}>
           <span key={problem ?? "hint"} className="block animate-appear">
             {problem ?? hint}
           </span>

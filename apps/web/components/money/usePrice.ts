@@ -23,7 +23,7 @@ export function usePrice() {
         await member.open();
         open("pay", { offer: await member.skyjar.prepare(request), back });
       } catch (error) {
-        setTrouble(explain(error, "There is no price for this"));
+        setTrouble(explain(error, "This cannot be paid"));
       } finally {
         setBusy(false);
       }

@@ -43,7 +43,7 @@ export function createServices(config: Config) {
   const liquidity =
     testNode && new Liquidity(node, testNode, config.testWallet!.peer, config.bitcoindUrl ? new Miner(config.bitcoindUrl) : null);
 
-  const recipients = new Recipients(config.domain, store, chain, provider, names, links, testNode);
+  const recipients = new Recipients(config.domain, store, chain, wallets, provider, names, links, testNode);
   const locks = new Locks(config, store, chain, provider);
   const incomings = new Incomings(config, store, chain, node, provider, wallets, rates, locks);
   const payments = new Payments(config, store, chain, node, provider, recipients, rates, incomings);

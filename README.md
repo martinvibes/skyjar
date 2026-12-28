@@ -34,7 +34,7 @@ network, so one person can try all of this.
 | Pay a Lightning invoice, a Lightning address or a `$cashtag` | `/send` | The contract holds your USDC until it sees the receipt. No receipt before the deadline: you get it back, with the provider's bond on top |
 | Get paid from any Lightning wallet | `/receive` | Your USDC is locked in the contract before anyone sees the invoice, and the payer's receipt opens the lock |
 | Get paid at a Lightning address, or through a link | `/links`, `/pay/…` | The provider delivers before it takes the Lightning money. If it cheats, its deposit pays you, with a tenth on top |
-| Send USDC to someone on Skyjar, by name | `/send` | Straight from wallet to wallet, without a fee |
+| Send USDC to someone on Skyjar, by name or Stellar address | `/send` | Straight from wallet to wallet, without a fee |
 | Buy airtime with a phone number | `/airtime` | The contract holds your USDC and a bond, but has to believe the provider that the top-up was sent. *Top-ups are simulated* |
 | Give a program a wallet that pays for web services | [`examples/agent.ts`](examples/agent.ts) | A limit for each payment and for each day, kept by the SDK |
 | Pay a list of people | [`examples/payroll.ts`](examples/payroll.ts) | Each payment is one of the above |

@@ -6,12 +6,10 @@ import { useEffect, useRef } from "react";
 import { Logo } from "@/components/Logo";
 import { useFlows, useGate } from "@/components/flows/FlowsProvider";
 import { History } from "@/components/money/History";
+import { MyAddress } from "@/components/money/MyAddress";
 import { useSession } from "@/components/session/SessionProvider";
 import { Button } from "@/components/ui/Button";
-import { CopyButton } from "@/components/ui/Copy";
 import { Card, PageHeader, RowButton, Section } from "@/components/ui/Page";
-import { Qr } from "@/components/ui/Qr";
-import { addressCode } from "@/lib/lnurl";
 import { hueOf } from "@/lib/places";
 import type { Transfer } from "@/lib/words";
 
@@ -55,15 +53,7 @@ function Address() {
       </>
     );
   }
-  const { lightningAddress } = member.account;
-  return (
-    <>
-      <Qr marked text={addressCode(lightningAddress)} label={`Lightning address ${lightningAddress}`} />
-      <p className="mt-5 break-all text-[18px] font-medium">{lightningAddress}</p>
-      <p className="mt-1 text-[15px] text-pewter">Any amount, as often as people like.</p>
-      <CopyButton text={lightningAddress} label="Copy the address" look="solid" className="mx-auto mt-6 w-full max-w-[300px]" />
-    </>
-  );
+  return <MyAddress account={member.account} />;
 }
 
 /** `#cheat` leads straight to the theft. */

@@ -14,7 +14,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Facts, type Fact } from "@/components/ui/Page";
 import { SheetBody, SheetHead } from "@/components/ui/Sheet";
 import { explain, type Trouble } from "@/lib/explain";
-import { moment, naira, sats, took, usdc, usdcOf } from "@/lib/format";
+import { moment, naira, sats, took, usdc, usdcOf, whoIs } from "@/lib/format";
 import { useGone } from "@/lib/useGone";
 import { hasEnded, storyOfPayment } from "@/lib/words";
 
@@ -75,7 +75,7 @@ function Price({ payment, trouble, back, onPay }: { payment: Payment; trouble: T
   const short = balance !== null && balance < toStroops(amount);
   return (
     <>
-      <SheetHead title={airtime ? `Top up ${airtime.phone}` : `Pay ${recipient}`} onBack={back} />
+      <SheetHead title={airtime ? `Top up ${airtime.phone}` : `Pay ${whoIs(recipient)}`} onBack={back} />
       <SheetBody>
         <p className="pb-6 pt-2 text-center text-[50px] font-medium leading-[56px] tracking-[-0.03em] tabular-nums">
           {usdc(amount)} <span className="text-[20px] tracking-normal text-ash">USDC</span>
@@ -106,7 +106,7 @@ function Price({ payment, trouble, back, onPay }: { payment: Payment; trouble: T
 function rowsOf({ kind, recipient, amount, fee, msat, airtime }: Payment): Fact[] {
   const get = airtime ? `${naira(airtime.ngn)} of ${airtime.operator}` : kind === "usdc" ? `${usdc(amount)} USDC` : `${sats(msat ?? 0)} sats`;
   return [
-    { label: airtime ? "It gets" : `${recipient} gets`, value: get },
+    { label: airtime ? "It gets" : `${whoIs(recipient)} gets`, value: get },
     { label: "Fee", value: kind === "usdc" ? "None" : `${usdc(fee)} USDC, included` },
   ];
 }

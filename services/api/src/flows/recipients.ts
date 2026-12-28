@@ -7,6 +7,7 @@ import type { Provider } from "../money/provider";
 import type { Links } from "../people/links";
 import type { Names } from "../people/names";
 import type { Chain } from "../stellar/chain";
+import type { Wallets } from "../stellar/wallets";
 import type { PaymentRow, Store } from "../store";
 import { readPhone, type Phone } from "./airtime";
 
@@ -70,7 +71,7 @@ export function readRecipient(typed: string, domain: string): Typed {
   if (/^(bitcoin:|bc1|tb1|bcrt1|[13][a-km-zA-HJ-NP-Z1-9]{25,34}$)/.test(text)) {
     throw badRequest("That is an on-chain Bitcoin address. Ask for a Lightning invoice instead.");
   }
-  throw badRequest("We do not know how to pay that. Try a Lightning invoice, a Lightning address, or a Skyjar name.");
+  throw badRequest("We do not know how to pay that. Try a Lightning invoice, a Lightning address, a Stellar address or a Skyjar name.");
 }
 
 export class Recipients {
@@ -78,6 +79,7 @@ export class Recipients {
     private readonly domain: string,
     private readonly store: Store,
     private readonly chain: Chain,
+    private readonly wallets: Pick<Wallets, "canHoldUsdc">,
     private readonly provider: Provider,
     private readonly names: Names,
     private readonly links: Links,
@@ -94,7 +96,7 @@ export class Recipients {
       case "lnurl":
         return this.offer(decodeLnurl(to.code), "a Lightning wallet");
       case "stellar":
-        return this.person(to.address);
+        return this.account(to.address);
       case "name":
         return this.name(to.name);
       case "link":
@@ -173,6 +175,12 @@ export class Recipients {
     const person = this.person(link.owner);
     const usdc = link.usdc === null ? null : BigInt(link.usdc);
     return { ...person, label: `${link.title} (${person.label})`, usdc, linkId: id };
+  }
+
+  /** An account from anywhere. Stellar lets nobody send it USDC before its owner has agreed to hold some. */
+  private async account(address: string): Promise<Payable> {
+    if (await this.wallets.canHoldUsdc(address)) return this.person(address);
+    throw badRequest("That account cannot take our test USDC yet. Its owner can fix that by signing in to Skyjar with it once.");
   }
 
   private person(address: string) {

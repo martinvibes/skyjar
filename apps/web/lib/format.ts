@@ -12,6 +12,11 @@ export function shortId(id: string): string {
   return id.length > 22 ? `${id.slice(0, 10)}…${id.slice(-6)}` : id;
 }
 
+/** Who a payment is for, ready to show. A Stellar address in it is cut short. */
+export function whoIs(label: string): string {
+  return label.replace(/\b[GC][A-Z2-7]{55}\b/g, (address) => shortId(address));
+}
+
 /** A USDC amount as people write money. Under a dollar it keeps two more
  *  decimals, because that is where fees and bonds live. */
 export function usdc(amount: string | number): string {
