@@ -12,6 +12,8 @@ export const SITE = {
   /** What comes after the @ in everyone's Lightning address. */
   host: new URL(url).host,
   repo: "https://github.com/martinvibes/skyjar",
+  /** The demo film. */
+  film: "https://youtu.be/1_e03GDDLyQ",
   /** Where Circle gives away the test USDC that this site uses. */
   faucet: "https://faucet.circle.com",
 } as const;

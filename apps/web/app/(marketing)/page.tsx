@@ -18,6 +18,7 @@ import { Spotlight } from "@/components/Spotlight";
 import { TickerBand } from "@/components/TickerBand";
 import { WordReveal } from "@/components/WordReveal";
 import { APP_HOME } from "@/lib/places";
+import { SITE } from "@/lib/site";
 
 // Every rule stated on this page has a test in contracts/skyjar/src/test.
 
@@ -136,6 +137,17 @@ export default function LandingPage() {
               >
                 Open App
               </Link>
+              <a
+                href={SITE.film}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2.5 rounded-pill border border-white/25 px-6 py-3 text-[13px] font-semibold uppercase tracking-[0.12em] text-paper transition hover:border-white/60 hover:bg-white/5"
+              >
+                <svg aria-hidden viewBox="0 0 10 12" className="h-3 w-2.5 fill-amber">
+                  <path d="M0 0L10 6L0 12Z" />
+                </svg>
+                Watch the film
+              </a>
               <span className="font-mono text-sm tracking-[0.2em] text-pewter">
                 Stellar USDC ⇄ Bitcoin <span className="text-amber">Lightning</span>
               </span>

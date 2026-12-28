@@ -40,6 +40,12 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
             <Wordmark />
             <div className="flex flex-wrap items-center gap-6">
               <RollingLink
+                href={SITE.film}
+                className="label-data transition hover:text-paper"
+              >
+                Film
+              </RollingLink>
+              <RollingLink
                 href={SITE.repo}
                 className="label-data transition hover:text-paper"
               >
