@@ -2,6 +2,7 @@
 
 import type { Metadata } from "next";
 import "./globals.css";
+import { RECOVER } from "@/lib/recover";
 import { SITE } from "@/lib/site";
 
 // metadataBase resolves the icon and opengraph-image file conventions in
@@ -29,6 +30,9 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className="scroll-smooth">
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: RECOVER }} />
+      </head>
       <body className="min-h-screen font-sans">{children}</body>
     </html>
   );

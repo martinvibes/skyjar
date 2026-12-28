@@ -2,9 +2,9 @@
 
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Wordmark } from "@/components/Logo";
+import { ReadyLink } from "@/components/ReadyLink";
 import { useFlows } from "@/components/flows/FlowsProvider";
 import { AccountChip } from "@/components/shell/AccountChip";
 import { Icon } from "@/components/ui/Icon";
@@ -25,9 +25,9 @@ export function Sidebar() {
 
   return (
     <aside className="sticky top-0 z-30 hidden h-screen flex-col overflow-y-auto border-r border-white/[0.06] px-3 pb-3 [scrollbar-width:none] seated:flex [&::-webkit-scrollbar]:hidden">
-      <Link href="/" aria-label="Skyjar, the home page" className="flex h-[84px] shrink-0 items-center px-3">
+      <ReadyLink href="/" aria-label="Skyjar, the home page" className="flex h-[84px] shrink-0 items-center px-3">
         <Wordmark />
-      </Link>
+      </ReadyLink>
       <nav aria-label="Screens" className="relative shrink-0" style={{ height: topOf(LINES.length) }}>
         <span
           aria-hidden
@@ -55,7 +55,7 @@ export function Sidebar() {
 
 function Line({ place: { href, name, icon, hue, key, soon }, on, top }: { place: Place; on: boolean; top: number }) {
   return (
-    <Link
+    <ReadyLink
       href={href}
       aria-current={on ? "page" : undefined}
       aria-keyshortcuts={key}
@@ -67,6 +67,6 @@ function Line({ place: { href, name, icon, hue, key, soon }, on, top }: { place:
       </span>
       {name}
       {soon ? <span className="ml-auto text-[13px] font-normal text-graphite">soon</span> : null}
-    </Link>
+    </ReadyLink>
   );
 }

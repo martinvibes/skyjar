@@ -2,8 +2,8 @@
 
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ReadyLink } from "@/components/ReadyLink";
 import { useFlows } from "@/components/flows/FlowsProvider";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { place } from "@/lib/places";
@@ -27,9 +27,9 @@ export function TabBar() {
           <span className="h-[3px] w-8 rounded-b-pill transition-colors duration-300" style={{ background: TABS[at]?.hue ?? "#C4C4CA" }} />
         </span>
         {TABS.map(({ id, href, name, icon, hue }, index) => (
-          <Link key={id} href={href} aria-current={index === at ? "page" : undefined} className={tab(index === at)}>
+          <ReadyLink key={id} href={href} aria-current={index === at ? "page" : undefined} className={tab(index === at)}>
             <TabFace icon={icon} name={name} hue={index === at ? hue : undefined} />
-          </Link>
+          </ReadyLink>
         ))}
         <button type="button" onClick={() => open("more")} className={tab(at === TABS.length)}>
           <TabFace icon="more" name="More" />

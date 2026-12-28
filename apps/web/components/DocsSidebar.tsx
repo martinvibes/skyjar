@@ -3,8 +3,8 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ReadyLink } from "@/components/ReadyLink";
 import type { DocsNavGroup } from "@/components/docsNav";
 
 function NavList({ nav, onNavigate }: { nav: DocsNavGroup[]; onNavigate?: () => void }) {
@@ -23,7 +23,7 @@ function NavList({ nav, onNavigate }: { nav: DocsNavGroup[]; onNavigate?: () => 
               const active = pathname === item.href;
               return (
                 <li key={item.href}>
-                  <Link
+                  <ReadyLink
                     href={item.href}
                     onClick={onNavigate}
                     aria-current={active ? "page" : undefined}
@@ -37,7 +37,7 @@ function NavList({ nav, onNavigate }: { nav: DocsNavGroup[]; onNavigate?: () => 
                     }
                   >
                     {item.label}
-                  </Link>
+                  </ReadyLink>
                 </li>
               );
             })}
