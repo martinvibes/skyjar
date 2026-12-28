@@ -7,6 +7,7 @@
 <p align="center"><b>Pay anyone on Bitcoin's Lightning network from USDC on Stellar. Get paid in USDC from any Lightning wallet.</b><br/>A Soroban contract holds the money, instead of a company.</p>
 
 <p align="center">
+  <a href="https://youtu.be/1_e03GDDLyQ"><img alt="Watch the demo video, 2 minutes 54 seconds" src="https://img.shields.io/badge/demo%20video-2%3A54-FFAC2E?style=flat-square&labelColor=0b0b0a&logo=youtube&logoColor=white" /></a>
   <a href="https://skyjar.vercy.fun"><img alt="Live on Stellar testnet" src="https://img.shields.io/badge/live-Stellar%20testnet-FFAC2E?style=flat-square&labelColor=0b0b0a" /></a>
   <a href="#testnet-proof"><img alt="The contract has no admin and no upgrade" src="https://img.shields.io/badge/contract-no%20admin%2C%20no%20upgrade-edebe4?style=flat-square&labelColor=0b0b0a" /></a>
   <a href="#testnet-proof"><img alt="Circle's own USDC" src="https://img.shields.io/badge/dollars-Circle%20USDC-edebe4?style=flat-square&labelColor=0b0b0a" /></a>
@@ -18,6 +19,7 @@
 
 <p align="center">
   <a href="https://skyjar.vercy.fun"><b>Live app</b></a> ·
+  <a href="https://youtu.be/1_e03GDDLyQ"><b>Demo video</b></a> ·
   <a href="https://skyjar.vercy.fun/docs"><b>Docs</b></a> ·
   <a href="#60-second-tour-for-judges"><b>60-second tour</b></a> ·
   <a href="#testnet-proof"><b>Testnet proof</b></a> ·
@@ -25,7 +27,6 @@
   <a href="#security-model"><b>Security</b></a> ·
   <a href="#honest-limits"><b>Honest limits</b></a>
 </p>
-<!-- VIDEO: badge, link, thumbnail and time table go here once the film is on YouTube -->
 
 <p align="center">
   <a href="https://skyjar.vercy.fun"><img src="docs/media/banner.jpg" width="100%" alt="Skyjar: dollars on Stellar that can pay anyone on Lightning, with a contract holding the money, instead of a company" /></a>
@@ -45,6 +46,7 @@ Stellar USDC to Lightning, so Stellar dollars can reach all of them, and none of
 Built for **Stellar Hacks: Full Orbit**.
 
 - Live app: https://skyjar.vercy.fun
+- Demo video: https://youtu.be/1_e03GDDLyQ (2 minutes 54 seconds)
 - API: https://api-production-fad32692.up.railway.app/v1/status
 - Contract: [`CCSOZ63VLDIUT6UWK6C56V3NXNFDYTF2FMCS6ANAASEAX4BO5BOVRD4Z`](https://stellar.expert/explorer/testnet/contract/CCSOZ63VLDIUT6UWK6C56V3NXNFDYTF2FMCS6ANAASEAX4BO5BOVRD4Z)
 - Docs: [architecture](docs/ARCHITECTURE.md), [threat model](docs/THREATS.md), [roadmap](docs/ROADMAP.md), [walkthrough](docs/DEMO.md), and a [docs section in the app](https://skyjar.vercy.fun/docs)
@@ -57,6 +59,31 @@ Built for **Stellar Hacks: Full Orbit**.
 > top-ups are simulated, and cash out is still being built.
 
 ---
+
+## Demo video
+
+<p align="center">
+  <a href="https://youtu.be/1_e03GDDLyQ"><img src="docs/media/film.jpg" width="100%" alt="Watch the Skyjar demo video on YouTube" /></a>
+</p>
+
+**[Watch it on YouTube](https://youtu.be/1_e03GDDLyQ)**. It runs 2 minutes 54 seconds and covers the problem, every screen of the app, and what
+happens when a provider cheats. The payments in it are real transactions on Stellar testnet, and most of them are listed
+under [Testnet proof](#testnet-proof).
+
+| Time | What it shows |
+|---|---|
+| [0:00](https://youtu.be/1_e03GDDLyQ?t=0) | The problem: a bridge loses $620 million, and its company needs six days to notice |
+| [0:23](https://youtu.be/1_e03GDDLyQ?t=23) | Skyjar in one line |
+| [0:33](https://youtu.be/1_e03GDDLyQ?t=33) | The live site and its docs |
+| [0:47](https://youtu.be/1_e03GDDLyQ?t=47) | Signing in, 100 test USDC, and the transaction on a Stellar explorer |
+| [1:08](https://youtu.be/1_e03GDDLyQ?t=68) | Paying a shop on Lightning from USDC |
+| [1:24](https://youtu.be/1_e03GDDLyQ?t=84) | Airtime by phone number, and sending to a Stellar wallet |
+| [1:38](https://youtu.be/1_e03GDDLyQ?t=98) | Getting paid in bitcoin, payment links, and the activity list |
+| [1:57](https://youtu.be/1_e03GDDLyQ?t=117) | Cash out, which is still being built |
+| [2:06](https://youtu.be/1_e03GDDLyQ?t=126) | Why bitcoin, and which way it goes from here |
+| [2:20](https://youtu.be/1_e03GDDLyQ?t=140) | A provider that disappears: the money comes back, with its bond |
+| [2:29](https://youtu.be/1_e03GDDLyQ?t=149) | A provider that steals: the contract makes it pay back more |
+| [2:38](https://youtu.be/1_e03GDDLyQ?t=158) | Checking any payment yourself, the SDK, and a program that pays |
 
 ## The problem
 
