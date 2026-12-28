@@ -52,8 +52,9 @@ Built for **Stellar Hacks: Full Orbit**.
 - Licence: MIT
 
 > Every payment in the live app is a real transaction on Stellar testnet, and every Lightning invoice, channel and receipt
-> comes from real Lightning nodes. The money is test money. Two things are not finished, and the app says so on the
-> screen: airtime top-ups are simulated, and cash out is still being built.
+> comes from real Lightning nodes. The money is test money, and the nodes run on a private Bitcoin test chain, so Cash App
+> and other real wallets can't pay in yet. Two things are not finished, and the app says so on the screen: airtime
+> top-ups are simulated, and cash out is still being built.
 
 ---
 
@@ -62,8 +63,8 @@ Built for **Stellar Hacks: Full Orbit**.
 Dollars on Stellar are cheap and fast to send, but only to people who are already on Stellar. A shop with a Lightning
 till, a friend on Cash App and a web service that charges in sats are all out of reach.
 
-An exchange or a bridge can swap one for the other, but it holds your money while it does. If it fails, stalls or is
-hacked, your money is gone, and you find out afterwards.
+An exchange or a bridge can swap one for the other, but it holds your money while it does. If it fails or is
+hacked, your money can be gone, and you find out afterwards.
 
 Skyjar removes that moment. Whoever does the swap never holds your money before they have delivered. A contract on Stellar
 holds it, reads the Lightning invoice by itself, and pays out only for the receipt that proves the invoice was paid.
@@ -86,7 +87,8 @@ No wallet, no faucet and no extension is needed. The test dollars are free.
 No time to sign in? [Check a finished payment](https://skyjar.vercy.fun/verify?q=f4dbad5486b19f9edc8294f93de755d2dc56c6cdcf64560510b4434ca9dc3a90)
 in your browser, which asks the contract itself, or go to the [testnet proof](#testnet-proof).
 
-Would you rather run it? One command checks every promise with new wallets and real transactions, in under two minutes:
+Would you rather run it? This checks every promise with new wallets and real transactions. After the install it takes
+under two minutes:
 
 ```sh
 npm install && npm run e2e -- https://api-production-fad32692.up.railway.app
@@ -94,8 +96,8 @@ npm install && npm run e2e -- https://api-production-fad32692.up.railway.app
 
 ## See it
 
-Every picture below is the live app on Stellar testnet. No mock-ups. The transactions in them are listed under
-[Testnet proof](#testnet-proof).
+Every picture below is the live app on Stellar testnet. No mock-ups. You can look up the transactions behind them
+under [Testnet proof](#testnet-proof).
 
 <table>
   <tr>
@@ -198,7 +200,7 @@ happens when something crashes halfway.
 | **Circle's USDC** | The contract uses [Circle's own testnet USDC](https://developers.circle.com/stablecoins/usdc-contract-addresses) through its Stellar Asset Contract. Any Stellar wallet that holds it can pay in and be paid. |
 | **Sponsored reserves** | A new wallet opens with a USDC trustline and no XLM of its own. |
 | **Stellar's exchange** | The 100 test USDC that new wallets get is bought there with a path payment, because only Circle can issue it. |
-| **Channel accounts** | 22 of them send transactions side by side, so one visitor never waits for another. |
+| **Channel accounts** | 22 of them send transactions side by side, so payments don't queue behind each other. |
 | **Contract events** | Every lock, receipt, refund and claim can be read from outside, without our API. |
 
 You sign in with an email through [Privy](https://www.privy.io), which makes a Stellar wallet for you, or you connect one
@@ -214,7 +216,7 @@ of your own through [Stellar Wallets Kit](https://stellarwalletskit.dev).
 
 The same addresses are in [`testnet.json`](packages/sdk/deployments/testnet.json), which the app is built from.
 
-Real transactions, all made through the live app by one of our own test wallets on 28 December 2026:
+Real transactions on the live deployment, made with our own test wallets on 28 December 2026:
 
 | What happened | Transactions |
 |---|---|
@@ -223,6 +225,8 @@ Real transactions, all made through the live app by one of our own test wallets 
 | **A payment link paid.** 25 USDC delivered before the provider took the bitcoin | [deliver](https://stellar.expert/explorer/testnet/tx/715e11e87803191ce0d6bd2a56d12c57daaf8b7ec654395bb1c08441af9b809c) |
 | **A provider that did nothing.** 2.01 USDC goes back to the payer, with the 0.50 bond | [lock](https://stellar.expert/explorer/testnet/tx/23092a09520f81dc55cd8bc617f1dd31ae6bff2de8c5afb61dc071cb17f5f992), [refund](https://stellar.expert/explorer/testnet/tx/5ceeb73e667201eaa3895711ee3116825e943f4fd9e803b5bc5b50d025cb199d) |
 | **A provider that stole.** It kept 3.00 USDC, and its deposit paid 3.30 | [claim](https://stellar.expert/explorer/testnet/tx/ed44758a27cc0a99accd7327a4858258284927af51641bb83ce8352a5d02e04d) |
+| **Airtime by phone number.** 0.36 USDC is locked and settled on Stellar. Only the top-up itself is simulated | [lock](https://stellar.expert/explorer/testnet/tx/dfe31a4a12f94d8d6a41b69e3340cbcef79d69e6461cff58cfa317bd8f670b3e), [settle](https://stellar.expert/explorer/testnet/tx/69afab5d56f38038d8c6fa29fc6d89fedce5c3fe7ee5358826ebe4ffd63d9c47) |
+| **100 test USDC for a new wallet**, bought on Stellar's own exchange | [path payment](https://stellar.expert/explorer/testnet/tx/0ba4842d16e5b6dd8d9772aef8d8256ac51416f54d52069a888e410280e43339) |
 | **A program paying for a web service** ([`agent.ts`](examples/agent.ts)), about one cent | [settle](https://stellar.expert/explorer/testnet/tx/f81d97665b5b730bd2df27374371544e17c1698f0be5acaed7d400764f99c07e) |
 | **The provider joining.** Its Lightning node signs, and it leaves its deposit | [join](https://stellar.expert/explorer/testnet/tx/dc09e9cefbdb7946b20f15363984ef7dec9bfa943f630f29b2986845076c2192) |
 
