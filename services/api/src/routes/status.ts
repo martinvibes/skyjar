@@ -17,7 +17,7 @@ const CASH_OUT: CashOut = {
   ],
 };
 
-export function statusRoutes({ config, chain, provider, rates, wallets, testWallet }: Services) {
+export function statusRoutes({ config, chain, provider, rates, dollars, testWallet }: Services) {
   return new Hono()
     .get("/status", async (c) => {
       const { state } = provider;
@@ -40,7 +40,7 @@ export function statusRoutes({ config, chain, provider, rates, wallets, testWall
         bond: fromStroops(config.bond),
         maxPayment: fromStroops(config.maxPayment),
         deadlineSeconds: config.deadlineSeconds,
-        sandbox: { usdc: wallets.canMint, wallet: testWallet !== null },
+        sandbox: { usdc: dollars !== null, wallet: testWallet !== null },
       };
       return c.json(status);
     })

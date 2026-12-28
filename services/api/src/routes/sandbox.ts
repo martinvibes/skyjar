@@ -10,9 +10,9 @@ const GIFT = 100n * STROOPS_PER_USDC;
 const ENOUGH = 1_000n * STROOPS_PER_USDC;
 
 /** Test networks only: free test USDC, a Lightning wallet anyone can use, and something to buy. */
-export function sandboxRoutes({ chain, wallets, rates, testWallet, paidPrice }: Services) {
-  const here = <T>(part: T | null): T => {
-    if (!part) throw notFound("There is no test wallet here.");
+export function sandboxRoutes({ chain, wallets, dollars, rates, testWallet, paidPrice }: Services) {
+  const here = <T>(part: T | null, name = "test wallet"): T => {
+    if (!part) throw notFound(`There is no ${name} here.`);
     return part;
   };
 
@@ -21,7 +21,7 @@ export function sandboxRoutes({ chain, wallets, rates, testWallet, paidPrice }: 
       const { address } = await readBody(c, z.object({ address: field.account }));
       if (!(await wallets.canHoldUsdc(address))) throw conflict("Open the wallet first.");
       if ((await chain.contract.balance(address)) >= ENOUGH) throw conflict("You have plenty of test USDC already.");
-      return c.json({ hash: await wallets.mint(address, GIFT) });
+      return c.json({ hash: await here(dollars, "test USDC").buy(address, GIFT) });
     })
     .post("/invoices", limit(30), async (c) => {
       const { sats, note } = await readBody(c, z.object({ sats: field.sats.unwrap(), note: field.note }));

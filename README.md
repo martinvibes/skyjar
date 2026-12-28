@@ -20,7 +20,8 @@ with test money and has not been audited.
 |---|---|
 | Website | <https://skyjar.vercy.fun>. `npm install && npm run dev` gives you the same site on your own machine, on the public backend |
 | API | <https://api-production-fad32692.up.railway.app/v1/status> |
-| Contract | [`CCXCGYWQFBIKY72ERKH36CMBXNIL5OEURP7TS52QX6JOHRNHNTOR5AEY`](https://stellar.expert/explorer/testnet/contract/CCXCGYWQFBIKY72ERKH36CMBXNIL5OEURP7TS52QX6JOHRNHNTOR5AEY) |
+| Contract | [`CCSOZ63VLDIUT6UWK6C56V3NXNFDYTF2FMCS6ANAASEAX4BO5BOVRD4Z`](https://stellar.expert/explorer/testnet/contract/CCSOZ63VLDIUT6UWK6C56V3NXNFDYTF2FMCS6ANAASEAX4BO5BOVRD4Z) |
+| USDC | [Circle's own](https://developers.circle.com/stablecoins/usdc-contract-addresses) on Stellar testnet. Any wallet that holds it can pay into Skyjar and be paid from it, and [Circle's faucet](https://faucet.circle.com) gives it away |
 | Documentation | On the website under `/docs`, and [docs/](docs) for the technical side |
 
 ## What you can do with it
@@ -34,7 +35,7 @@ network, so one person can try all of this.
 | Pay a Lightning invoice, a Lightning address or a `$cashtag` | `/send` | The contract holds your USDC until it sees the receipt. No receipt before the deadline: you get it back, with the provider's bond on top |
 | Get paid from any Lightning wallet | `/receive` | Your USDC is locked in the contract before anyone sees the invoice, and the payer's receipt opens the lock |
 | Get paid at a Lightning address, or through a link | `/links`, `/pay/…` | The provider delivers before it takes the Lightning money. If it cheats, its deposit pays you, with a tenth on top |
-| Send USDC to someone on Skyjar, by name or Stellar address | `/send` | Straight from wallet to wallet, without a fee |
+| Send USDC to any Stellar address, or to a name on Skyjar | `/send` | Straight from wallet to wallet, without a fee |
 | Buy airtime with a phone number | `/airtime` | The contract holds your USDC and a bond, but has to believe the provider that the top-up was sent. *Top-ups are simulated* |
 | Give a program a wallet that pays for web services | [`examples/agent.ts`](examples/agent.ts) | A limit for each payment and for each day, kept by the SDK |
 | Pay a list of people | [`examples/payroll.ts`](examples/payroll.ts) | Each payment is one of the above |
@@ -97,7 +98,7 @@ npm install
 npm run dev        # http://localhost:3000
 ```
 
-**Everything on your own machine**, with your own test keys, your own Lightning
+**Everything on your own machine**, with your own test key, your own Lightning
 nodes and your own contract on testnet. Needs only Docker. The first start
 compiles a Lightning node, which takes a while:
 
@@ -114,7 +115,7 @@ lists what can be changed.
 | What | How |
 |---|---|
 | The contract: 53 tests, one of which makes hundreds of random calls and compares the books after each | `npm run test:contract` |
-| The API and the SDK: 114 tests, with crashes and lying servers among them | `npm test` |
+| The API and the SDK: 121 tests, with crashes and lying servers among them | `npm test` |
 | The Lightning service | `npm run test:lightning` |
 | Every promise in the table above, with real transactions and new wallets | `npm run e2e -- https://api-production-fad32692.up.railway.app` |
 | That the contract on testnet is the one in this repository | See below |
@@ -129,7 +130,7 @@ Stellar and checks it against that statement:
 
 ```bash
 stellar contract fetch --network testnet --out-file live.wasm \
-  --id CCXCGYWQFBIKY72ERKH36CMBXNIL5OEURP7TS52QX6JOHRNHNTOR5AEY
+  --id CCSOZ63VLDIUT6UWK6C56V3NXNFDYTF2FMCS6ANAASEAX4BO5BOVRD4Z
 gh attestation verify live.wasm --repo martinvibes/skyjar
 ```
 
@@ -156,9 +157,10 @@ found in our own earlier versions.
 
 - **Real:** the contract and every transaction on Stellar testnet, the Lightning
   nodes, channels, invoices and receipts, and the prices.
-- **Test money:** the USDC is our own test asset, and the Lightning nodes run on a
-  private Bitcoin test chain. So Skyjar understands an invoice from Cash App or
-  another real wallet, and then refuses it before anything is signed.
+- **Test money:** the USDC is Circle's, but from Stellar's test network, where it is
+  worth nothing. The Lightning nodes run on a private Bitcoin test chain. So Skyjar
+  understands an invoice from Cash App or another real wallet, and then refuses it
+  before anything is signed.
 - **Simulated:** no phone is topped up.
 - **Not built yet:** cash out, choosing between several providers, and real money,
   which would need an audit first. See [docs/ROADMAP.md](docs/ROADMAP.md).

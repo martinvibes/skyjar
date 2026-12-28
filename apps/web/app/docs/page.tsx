@@ -103,8 +103,8 @@ export default function WhatSkyjarIs() {
 
       <div className="mt-10 space-y-4">
         <Callout label="Test money only · not audited" signal>
-          Skyjar was built for the Stellar Hacks: Full Orbit hackathon. It runs on Stellar testnet with test USDC, and nobody outside the project
-          has audited it. <Link href="/docs/status">Live, simulated, planned</Link> says exactly what is real and what is not.
+          Skyjar was built for the Stellar Hacks: Full Orbit hackathon. It runs on Stellar testnet with Circle&rsquo;s test USDC, and nobody
+          outside the project has audited it. <Link href="/docs/status">Live, simulated, planned</Link> says exactly what is real and what is not.
         </Callout>
         <Callout label="The code">
           All of it is open: <a href={sourceUrl("contracts/skyjar")}>the contract</a>, <a href={sourceUrl("services/lightning")}>the Lightning node</a>

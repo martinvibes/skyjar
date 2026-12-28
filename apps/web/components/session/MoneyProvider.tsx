@@ -89,7 +89,7 @@ export function MoneyProvider({ children }: { children: React.ReactNode }) {
   const getTestDollars = useCallback(() => {
     if (!skyjar) return;
     void notify.during({
-      doing: "Making 100 test dollars for you",
+      doing: "Getting 100 test dollars for you",
       work: async () => {
         const { hash } = await skyjar.sandbox.usdc();
         await refresh();
@@ -115,20 +115,23 @@ function useOpening(member: Member | null, refresh: () => Promise<void>) {
   const { skyjar, open, returning } = member ?? {};
   useEffect(() => {
     if (!skyjar || !open) return;
-    // Whatever moves money opens the account first, and says so if that fails.
-    if (returning) return void open().catch(() => undefined);
-    void notify.during({
-      doing: "Opening your account on Stellar",
-      work: async () => {
-        await open();
-        if (!(await isEmpty(skyjar))) return { title: "Welcome back" };
-        await skyjar.sandbox.usdc();
-        await refresh();
-        return { title: "Your wallet is ready", note: "There are 100 test dollars in it. They are worth nothing outside this test." };
-      },
-      failed: "Your account is not open yet",
-      retry: true,
-    });
+    const welcome = () =>
+      void notify.during({
+        doing: "Opening your account on Stellar",
+        work: async () => {
+          await open();
+          if (!(await isEmpty(skyjar))) return { title: "Welcome back" };
+          await skyjar.sandbox.usdc();
+          await refresh();
+          return { title: "Your wallet is ready", note: "There are 100 test dollars in it. They are worth nothing outside this test." };
+        },
+        failed: "Your account is not open yet",
+        retry: true,
+      });
+    if (!returning) return welcome();
+    // Most accounts are open by now, so there is nothing to say. If this fails, whatever
+    // moves money tries again first, and says so if that fails too.
+    open().then((opened) => opened && welcome(), () => undefined);
   }, [skyjar, open, returning, refresh]);
 }
 

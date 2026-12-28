@@ -3,7 +3,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Callout, DocsHeader, DocsPager } from "@/components/DocsBlocks";
-import { PRIVY_APP_ID, sourceUrl } from "@/lib/site";
+import { PRIVY_APP_ID, SITE, sourceUrl } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Live, simulated, planned" };
 
@@ -29,7 +29,7 @@ export default function StatusPage() {
             Taking a cheating provider&rsquo;s deposit. The theft is staged, and the claim is real: the contract has no idea that it is a
             demonstration.
           </li>
-          <li>USDC between two Skyjar wallets, without a fee.</li>
+          <li>USDC to and from any Stellar wallet, without a fee.</li>
           <li>An account for everyone who signs in, with a name, links and history.</li>
           <li>The SDK, the API, and wallets for programs that pay for web services.</li>
           <li>The prices of bitcoin and the naira, which come from public sources.</li>
@@ -38,7 +38,8 @@ export default function StatusPage() {
         <h2>Simulated</h2>
         <ul>
           <li>
-            <strong>The dollars.</strong> They are test USDC that we issue ourselves, so that everyone can have some. They are worth nothing.
+            <strong>The dollars.</strong> They are <a href={SITE.faucet}>Circle&rsquo;s test USDC</a>, the same that every other app on Stellar testnet
+            uses. They are worth nothing. Skyjar buys yours on Stellar&rsquo;s own exchange, with test XLM that is free.
           </li>
           <li>
             <strong>The Lightning network.</strong> The nodes, channels, invoices and receipts are real software doing real work. But the Bitcoin

@@ -12,6 +12,8 @@ export const SITE = {
   /** What comes after the @ in everyone's Lightning address. */
   host: new URL(url).host,
   repo: "https://github.com/martinvibes/skyjar",
+  /** Where Circle gives away the test USDC that this site uses. */
+  faucet: "https://faucet.circle.com",
 } as const;
 
 /** Skyjar's app at dashboard.privy.io, for signing in with an email. Not a secret: every page that uses it shows it. */

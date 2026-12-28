@@ -22,6 +22,11 @@ export default function TryIt() {
           Open the <Link href="/wallet">Wallet</Link> and press <strong>Sign in</strong>. You get a Stellar account of your own with 100 test dollars in
           it, and a Lightning address such as <code>ada@{SITE.host}</code>. <strong>Test dollars</strong> gets you more.
         </p>
+        <p>
+          They are Circle&rsquo;s own test USDC, so any wallet on Stellar testnet can send you some and take some from you. To see that, open{" "}
+          <Link href="/receive">Receive</Link>, copy your address <strong>On Stellar</strong>, and have <a href={SITE.faucet}>Circle&rsquo;s faucet</a>{" "}
+          pay it.
+        </p>
 
         <h2>2. Pay a Lightning invoice</h2>
         <p>

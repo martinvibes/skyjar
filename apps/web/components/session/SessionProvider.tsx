@@ -24,8 +24,9 @@ export type Member = {
   /** Signs with this member's key, wherever that key is kept. */
   skyjar: Skyjar;
   /** Makes sure the account can hold USDC. It takes Stellar a few seconds, once
-   *  in the life of the account. After that, asking again costs nothing. */
-  open: () => Promise<void>;
+   *  in the life of the account. After that, asking again costs nothing. True if
+   *  the account was opened just now. */
+  open: () => Promise<boolean>;
   /** Was signed in here before, and did not have to sign anything now. */
   returning: boolean;
 };
@@ -174,8 +175,8 @@ async function accountOf(skyjar: Skyjar): Promise<Account | null> {
 }
 
 /** Opens the account once, however many ask. A try that failed can be made again. */
-function opener(skyjar: Skyjar): () => Promise<void> {
-  let attempt: Promise<void> | null = null;
+function opener(skyjar: Skyjar): () => Promise<boolean> {
+  let attempt: Promise<boolean> | null = null;
   return () => {
     attempt ??= skyjar.openWallet().catch((error: unknown) => {
       attempt = null;

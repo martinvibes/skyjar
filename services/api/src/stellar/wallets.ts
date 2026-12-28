@@ -1,7 +1,7 @@
 import { Asset, Keypair, Operation, StrKey, TransactionBuilder, type Transaction } from "@stellar/stellar-sdk";
-import { fromStroops, toHex } from "@skyjar/sdk";
-import { badRequest, conflict, unavailable } from "../errors";
-import type { Chain } from "./chain";
+import { toHex } from "@skyjar/sdk";
+import { badRequest, conflict } from "../errors";
+import { onRecord, type Chain } from "./chain";
 import { Channels } from "./channels";
 
 /** How long someone has to sign for their new wallet. */
@@ -21,30 +21,18 @@ interface Opening {
 export class Wallets {
   readonly channels: Channels;
   private readonly usdc: Asset;
-  private readonly issuer: Keypair | null;
   private readonly openings = new Map<string, Opening>();
 
-  constructor(
-    private readonly chain: Chain,
-    issuerSecret?: string,
-  ) {
+  constructor(private readonly chain: Chain) {
     // Its own channels: people who never sign must not hold up payments.
     this.channels = new Channels(chain.provider, "wallets", 12);
     this.usdc = new Asset("USDC", chain.deployment.issuer);
-    this.issuer = issuerSecret ? Keypair.fromSecret(issuerSecret) : null;
-    if (this.issuer && this.issuer.publicKey() !== chain.deployment.issuer) {
-      throw new Error("SKYJAR_ISSUER_SECRET is not the key that issues this deployment's USDC");
-    }
-  }
-
-  get canMint(): boolean {
-    return this.issuer !== null;
   }
 
   /** Whether USDC can be sent to an address. Contracts can always hold it. */
   async canHoldUsdc(address: string): Promise<boolean> {
     if (StrKey.isValidContract(address)) return true;
-    return found(this.chain.server.getTrustline(address, this.usdc));
+    return (await onRecord(this.chain.server.getTrustline(address, this.usdc))) !== null;
   }
 
   /** The transaction that opens a wallet, for its owner to sign. Null when there is nothing left to do. */
@@ -101,18 +89,6 @@ export class Wallets {
     }
   }
 
-  /** Test networks only: make USDC out of nothing. */
-  async mint(address: string, amount: bigint): Promise<string> {
-    if (!this.issuer) throw unavailable("Test USDC is not available here.");
-    const payment = Operation.payment({
-      destination: address,
-      asset: this.usdc,
-      amount: fromStroops(amount),
-      source: this.issuer.publicKey(),
-    });
-    return (await this.chain.sendOperations([payment], [this.issuer])).hash;
-  }
-
   /** Let the provider's own account hold USDC. */
   async openOwn(): Promise<void> {
     if (await this.canHoldUsdc(this.chain.address)) return;
@@ -120,8 +96,8 @@ export class Wallets {
     await this.chain.sendOperations([trust], [this.chain.provider]);
   }
 
-  exists(address: string): Promise<boolean> {
-    return found(this.chain.server.getAccountEntry(address));
+  async exists(address: string): Promise<boolean> {
+    return (await onRecord(this.chain.server.getAccountEntry(address))) !== null;
   }
 
   /** Give up on an opening that nobody signed. */
@@ -131,16 +107,5 @@ export class Wallets {
     clearTimeout(opening.timer);
     this.openings.delete(id);
     this.channels.giveBack(opening.channel);
-  }
-}
-
-/** Whether Stellar has this on record. Trouble with the connection is not a no. */
-async function found(record: Promise<unknown>): Promise<boolean> {
-  try {
-    await record;
-    return true;
-  } catch (error) {
-    if (error instanceof Error && error.message.includes("not found")) return false;
-    throw error;
   }
 }

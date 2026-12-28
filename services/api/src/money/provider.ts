@@ -3,13 +3,14 @@ import { Operation } from "@stellar/stellar-sdk";
 import type { Config } from "../config";
 import { unavailable } from "../errors";
 import type { LightningNode, NodeStatus } from "../lightning/node";
+import type { TestDollars } from "../sandbox/dollars";
 import type { Chain } from "../stellar/chain";
 import type { Wallets } from "../stellar/wallets";
 
 /** XLM each channel starts with, for fees. */
 const CHANNEL_XLM = "100";
-/** Test USDC the provider makes for itself when it runs low. */
-const TEST_USDC = 100_000_0000000n;
+/** How many of the largest payments it should be able to make in a row. */
+const PAYMENTS_AT_HAND = 10n;
 /** How long the last good look counts. One lost answer should not close the shop. */
 const GOOD_FOR_MS = 60_000;
 /** The contract adds a tenth on top of what a cheated receiver is owed. */
@@ -37,6 +38,7 @@ export class Provider {
   constructor(
     private readonly chain: Chain,
     private readonly wallets: Wallets,
+    private readonly dollars: TestDollars | null,
     private readonly node: LightningNode,
     private readonly config: Pick<Config, "deposit" | "maxPayment">,
   ) {}
@@ -63,7 +65,7 @@ export class Provider {
     const { contract, address } = this.chain;
     await this.openAccounts();
     await this.wallets.openOwn();
-    await this.mintIfLow(await contract.balance(address));
+    await this.buyIfLow(await contract.balance(address));
     if (!(await contract.provider(address))) await this.join();
     await this.tend();
   }
@@ -73,9 +75,9 @@ export class Provider {
     await this.refresh();
     const { record, balance } = this.ready();
     const missing = record.leaveAfter > 0 ? 0n : this.config.deposit - record.deposit;
-    const minted = await this.mintIfLow(balance);
+    const bought = await this.buyIfLow(balance);
     if (missing > 0n) await this.chain.send(calls.topUp(this.chain.deployment, this.chain.address, missing));
-    if (minted || missing > 0n) await this.refresh();
+    if (bought || missing > 0n) await this.refresh();
   }
 
   private async refresh(): Promise<void> {
@@ -120,9 +122,12 @@ export class Provider {
     await chain.launch(await chain.draft(chain.provider, create), [chain.provider]);
   }
 
-  private async mintIfLow(balance: bigint): Promise<boolean> {
-    if (!this.wallets.canMint || balance >= TEST_USDC / 2n) return false;
-    await this.wallets.mint(this.chain.address, TEST_USDC);
+  /** Test networks only. Anywhere else, whoever runs the provider sends it USDC. */
+  private async buyIfLow(balance: bigint): Promise<boolean> {
+    const { deposit, maxPayment } = this.config;
+    const enough = deposit + PAYMENTS_AT_HAND * maxPayment;
+    if (!this.dollars || balance >= enough / 2n) return false;
+    await this.dollars.buy(this.chain.address, enough - balance);
     return true;
   }
 

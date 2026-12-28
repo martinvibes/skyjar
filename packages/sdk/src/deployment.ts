@@ -7,7 +7,7 @@ export interface Deployment {
   rpcUrl: string;
   /** The Skyjar contract. */
   contract: string;
-  /** The USDC contract, and the classic asset behind it. */
+  /** Circle's USDC: its contract, and who issues the classic asset behind it. */
   token: string;
   issuer: string;
   /** The provider that was set up along with the contract. Anyone can join as another one. */

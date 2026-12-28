@@ -70,12 +70,13 @@ export class Skyjar {
 
   // --- Your wallet ---------------------------------------------------------------
 
-  /** Get the account ready to hold USDC. Costs nothing, and does nothing if it already is. */
-  async openWallet(): Promise<void> {
+  /** Get the account ready to hold USDC. Costs nothing. False if it was ready already. */
+  async openWallet(): Promise<boolean> {
     const { transaction } = await this.post<{ transaction: string | null }>("/v1/wallets", { address: this.address });
-    if (!transaction) return;
+    if (!transaction) return false;
     checkOpening(transaction, this.address, this.deployment);
     await this.post("/v1/wallets/signed", { transaction: await this.key().signTransaction(transaction) });
+    return true;
   }
 
   /** Prove that the account is yours. Needed for your history, your links and your name, never to pay. */

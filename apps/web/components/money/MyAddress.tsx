@@ -6,8 +6,10 @@ import { useState } from "react";
 import type { Account } from "@skyjar/sdk";
 import { Choice } from "@/components/ui/Choice";
 import { CopyButton } from "@/components/ui/Copy";
+import { Outside } from "@/components/ui/Page";
 import { Qr } from "@/components/ui/Qr";
 import { addressCode } from "@/lib/lnurl";
+import { SITE } from "@/lib/site";
 import { useStatus } from "@/lib/useStatus";
 import { whoCanPay } from "@/lib/words";
 
@@ -36,8 +38,13 @@ export function MyAddress({ account }: { account: Account }) {
       text: address,
       code: address,
       look: "font-mono text-[14px] leading-[21px]",
-      note: "For USDC that is on Stellar already. It arrives without a fee.",
-      limit: "This is Stellar's test network. Only our test USDC arrives, so do not send real money.",
+      note: "For USDC that is on Stellar already, from any wallet. It arrives without a fee.",
+      limit: (
+        <>
+          This is Stellar&rsquo;s test network, so send Circle&rsquo;s test USDC and no real money. <Outside href={SITE.faucet}>Circle&rsquo;s faucet</Outside> sends
+          you some for free.
+        </>
+      ),
     },
   }[road];
 

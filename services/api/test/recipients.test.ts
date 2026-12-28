@@ -30,7 +30,7 @@ beforeEach(() => {
 test("a Stellar address that cannot take USDC is refused before anyone sees a price", async () => {
   const to = await recipients.find(BEN);
   assert.equal(to.kind === "usdc" && to.receiver, BEN);
-  await assert.rejects(recipients.find(ADA), /cannot take our test USDC yet/);
+  await assert.rejects(recipients.find(ADA), /cannot take Circle's test USDC yet/);
 });
 
 test("an invoice made on Skyjar is paid straight to whoever it is for", async () => {

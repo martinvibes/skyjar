@@ -63,7 +63,7 @@ export default function ContractPage() {
                 </td>
               </tr>
               <tr>
-                <td>Test USDC</td>
+                <td>Circle&rsquo;s test USDC</td>
                 <td>
                   <a href={explore.contract(DEPLOYMENT.token)}>
                     <code className="break-all">{DEPLOYMENT.token}</code>

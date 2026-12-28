@@ -10,7 +10,7 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { Keypair, xdr } from "@stellar/stellar-sdk";
+import { Asset, Keypair, Operation, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
 import {
   AgentWallet,
   calls,
@@ -18,11 +18,14 @@ import {
   fromHex,
   fromStroops,
   keypairSigner,
+  openAccount,
   readPromise,
   sha256,
   Skyjar,
   SkyjarError,
+  stellarServer,
   stroopsFor,
+  submit,
   TESTNET,
   termsHash,
   toHex,
@@ -97,6 +100,28 @@ const stories: Record<string, () => Promise<void>> = {
     assert.equal(payment.state, "settled", payment.problem ?? "");
     assert.equal((await ben.balance()) - before, toStroops("12.5"));
     assert.equal((await ben.activity()).length, 1, "and Ben sees it");
+  },
+
+  async "takes USDC from a wallet that has never heard of Skyjar, and pays it back"() {
+    const [ada, zoe] = [await newPerson(), Keypair.random()];
+    const server = stellarServer(deployment.rpcUrl);
+    await openAccount(server, zoe.publicKey());
+    const usdc = new Asset("USDC", deployment.issuer);
+    const xlm = { sendAsset: Asset.native(), sendMax: "500", destAsset: usdc };
+    const { networkPassphrase } = deployment;
+    const transaction = new TransactionBuilder(await server.getAccount(zoe.publicKey()), { fee: "10000", networkPassphrase })
+      .addOperation(Operation.changeTrust({ asset: usdc }))
+      .addOperation(Operation.pathPaymentStrictReceive({ ...xlm, destination: zoe.publicKey(), destAmount: "20" }))
+      .addOperation(Operation.payment({ asset: usdc, destination: ada.address, amount: "20" }))
+      .setTimeout(60)
+      .build();
+    transaction.sign(zoe);
+    await submit(server, transaction);
+    assert.equal(fromStroops(await ada.balance()), "120");
+
+    const payment = await ada.pay({ to: zoe.publicKey(), usdc: "7.5" }, { most: "7.5" });
+    assert.equal(payment.state, "settled", payment.problem ?? "");
+    assert.equal(fromStroops(await ada.contract.balance(zoe.publicKey())), "7.5");
   },
 
   async "pays a friend's invoice straight in USDC, and nobody can pay it twice"() {

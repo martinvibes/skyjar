@@ -121,6 +121,8 @@ behind the payment.
   until the receipt is known. An honest wallet does not ask two at once.
 - **Tying up money for free.** Asking for locked invoices costs nothing, up to the
   limits above. Opening thousands of wallets uses up the provider's XLM.
+- **Circle.** It can freeze its USDC in any account, and in the contract too. That is
+  so wherever USDC is used.
 - **Being seen.** Stellar is public: addresses, balances, amounts and the notes in
   invoices.
 - **A mistake in the contract.** Nobody can change it, so nobody can fix it. It would

@@ -83,10 +83,8 @@ export class Chain {
 
   async draft(source: Keypair, operations: xdr.Operation[], seconds = TRANSACTION_SECONDS): Promise<Transaction> {
     // Our own accounts are made in the first seconds. Someone can be faster than that.
-    const account = await this.server.getAccount(source.publicKey()).catch((error: unknown) => {
-      if (error instanceof Error && error.message.includes("not found")) throw unavailable(STARTING);
-      throw error;
-    });
+    const account = await onRecord(this.server.getAccount(source.publicKey()));
+    if (!account) throw unavailable(STARTING);
     const builder = new TransactionBuilder(account, {
       fee: INCLUSION_FEE,
       networkPassphrase: this.deployment.networkPassphrase,
@@ -122,6 +120,16 @@ export class Chain {
       authorizeEntry(entry, this.provider, latestLedger + SIGNATURE_LEDGERS, networkPassphrase),
     );
     return [...given, ...(await Promise.all(ours))];
+  }
+}
+
+/** What Stellar has on record, or null if there is nothing. Trouble with the connection is not a no. */
+export async function onRecord<T>(question: Promise<T>): Promise<T | null> {
+  try {
+    return await question;
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("not found")) return null;
+    throw error;
   }
 }
 

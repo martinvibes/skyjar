@@ -71,9 +71,8 @@ const api = service("api", {
     ...CAN_USE_DISK,
     PORT: "8788",
     SKYJAR_SITE_URL: SITE,
-    // Testnet keys, set once by hand: railway variable set NAME --stdin
+    // A testnet key, set once by hand: railway variable set NAME --stdin
     SKYJAR_PROVIDER_SECRET: preserve(),
-    SKYJAR_ISSUER_SECRET: preserve(),
     SKYJAR_BLOCK_SECONDS: BLOCK_SECONDS,
     SKYJAR_LN_TOKEN: { generator: "${{secret(48)}}" },
     SKYJAR_LN_URL: `http://${host("provider")}:8787`,

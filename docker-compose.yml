@@ -50,7 +50,7 @@ services:
       SKYJAR_LN_ALIAS: skyjar-wallet
     volumes: ["wallet:/data"]
 
-  # Runs once: test keys, test USDC and a contract of your own on testnet.
+  # Runs once: a test key, and a contract of your own on testnet.
   setup:
     <<: *api
     command: sh -c "test -f /data/deployment.json || npm run deploy:contract -- /data/deployment.json"

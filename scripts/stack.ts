@@ -7,7 +7,7 @@
  *   npm run stack -- provider wallet    only some of it
  *
  * Needs bitcoind and Rust. Without them, `docker compose up --build` does the
- * same. The first run makes test keys and a contract of its own. Settings come
+ * same. The first run makes a test key and a contract of its own. Settings come
  * from `.env`, except the ones below, which make the parts fit together.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";

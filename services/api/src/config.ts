@@ -30,8 +30,6 @@ const Settings = z.object({
   SKYJAR_BTC_USD: z.coerce.number().positive().optional(),
   SKYJAR_NGN_PER_USD: z.coerce.number().positive().optional(),
 
-  /** Test networks only: mints test USDC. */
-  SKYJAR_ISSUER_SECRET: z.string().startsWith("S").optional(),
   /** Test networks only: a second Lightning node that plays everyone else. */
   SKYJAR_WALLET_URL: z.url().optional(),
   /** Where that node reaches the provider's node, as host:port. */
@@ -66,7 +64,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     deadlineSeconds: settings.SKYJAR_DEADLINE_SECONDS,
     btcUsd: settings.SKYJAR_BTC_USD,
     ngnPerUsd: settings.SKYJAR_NGN_PER_USD,
-    issuerSecret: settings.SKYJAR_ISSUER_SECRET,
     testWallet: settings.SKYJAR_WALLET_URL
       ? { url: settings.SKYJAR_WALLET_URL, token: settings.SKYJAR_LN_TOKEN, peer: settings.SKYJAR_WALLET_PEER }
       : undefined,

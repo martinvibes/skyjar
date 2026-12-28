@@ -264,6 +264,10 @@ pay an invoice. It runs twice. One is the provider's node. The other is the test
 wallet, which plays everyone else, so that people can try this alone. The API keeps
 the channel between them balanced ([liquidity.ts](../services/api/src/sandbox/liquidity.ts)).
 
+The dollars are Circle's test USDC. Nobody but Circle can make it, so the API buys
+what it gives away on Stellar's own exchange, with test XLM from the network's faucet
+([dollars.ts](../services/api/src/sandbox/dollars.ts)).
+
 Both follow a private Bitcoin chain that makes a block every minute or so
 ([services/bitcoind](../services/bitcoind)). With other settings the same program
 joins Mutinynet, a public test network.

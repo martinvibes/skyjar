@@ -14,7 +14,7 @@ let provider: Provider;
 
 beforeEach(() => {
   record = { nodeId: NODE, deposit: 2_000n * USDC, leaveAfter: 0 };
-  balance = 90_000n * USDC;
+  balance = 5_000n * USDC;
   did = [];
   const chain = {
     address: BEN,
@@ -26,17 +26,16 @@ beforeEach(() => {
       return { hash: "tx" };
     },
   };
-  const wallets = {
-    canMint: true,
-    openOwn: async () => {},
-    mint: async () => {
-      did.push("mint");
-      balance += 100_000n * USDC;
+  const dollars = {
+    buy: async (address: string, amount: bigint) => {
+      did.push("buy");
+      assert.equal(address, BEN);
+      balance += amount;
     },
   };
   const node = { status: async () => ({ node_id: NODE, channels: [] }) };
   const config = { deposit: 2_000n * USDC, maxPayment: 500n * USDC };
-  provider = new Provider(chain as never, wallets as never, node as never, config);
+  provider = new Provider(chain as never, {} as never, dollars as never, node as never, config);
 });
 
 test("fills its deposit up again after it paid someone", async () => {
@@ -48,10 +47,13 @@ test("fills its deposit up again after it paid someone", async () => {
   assert.deepEqual(did, ["top_up"], "once is enough");
 });
 
-test("makes itself test USDC before it runs out", async () => {
+test("buys test USDC before it runs out", async () => {
   balance = 10n * USDC;
   await provider.tend();
-  assert.deepEqual(did, ["mint"]);
+  assert.deepEqual(did, ["buy"]);
+  assert.equal(balance, 7_000n * USDC, "a whole deposit, and ten of the largest payments");
+  await provider.tend();
+  assert.deepEqual(did, ["buy"], "once is enough");
 });
 
 test("a provider that is leaving does not put more in", async () => {

@@ -10,6 +10,7 @@ import { Rates } from "./money/rates";
 import { Links } from "./people/links";
 import { Names } from "./people/names";
 import { Sessions } from "./people/session";
+import { TestDollars } from "./sandbox/dollars";
 import { Liquidity } from "./sandbox/liquidity";
 import { Miner } from "./sandbox/miner";
 import { PaidPrice } from "./sandbox/paid-price";
@@ -25,10 +26,11 @@ export type Services = ReturnType<typeof createServices>;
 export function createServices(config: Config) {
   const store = new Store(config.database, config.deployment.contract);
   const chain = new Chain(config.deployment, config.providerSecret);
-  const wallets = new Wallets(chain, config.issuerSecret);
+  const wallets = new Wallets(chain);
+  const dollars = config.deployment.network === "testnet" ? new TestDollars(chain) : null;
   const node = new LightningNode(config.lightning);
   const rates = new Rates(config);
-  const provider = new Provider(chain, wallets, node, config);
+  const provider = new Provider(chain, wallets, dollars, node, config);
 
   // Everything we sign for ourselves hangs off the provider's key, so there is one secret to keep.
   const secret = createHmac("sha256", chain.provider.rawSecretKey()).update("skyjar:seal").digest();
@@ -50,6 +52,7 @@ export function createServices(config: Config) {
 
   async function run(): Promise<void> {
     if (liquidity) every(5_000, "liquidity", () => liquidity.tend());
+    if (dollars) every(10_000, "test dollars", () => dollars.tend());
     await untilDone("provider", () => provider.start());
     console.log(`provider: ready as ${chain.address}`);
     every(10_000, "provider", () => provider.tend());
@@ -66,6 +69,7 @@ export function createServices(config: Config) {
     store,
     chain,
     wallets,
+    dollars,
     rates,
     provider,
     names,

@@ -180,7 +180,7 @@ export class Recipients {
   /** An account from anywhere. Stellar lets nobody send it USDC before its owner has agreed to hold some. */
   private async account(address: string): Promise<Payable> {
     if (await this.wallets.canHoldUsdc(address)) return this.person(address);
-    throw badRequest("That account cannot take our test USDC yet. Its owner can fix that by signing in to Skyjar with it once.");
+    throw badRequest("That account cannot take Circle's test USDC yet. Its owner has to add USDC in their wallet, or sign in to Skyjar with it once.");
   }
 
   private person(address: string) {
