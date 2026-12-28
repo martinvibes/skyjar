@@ -19,13 +19,14 @@ const app = createApp(createServices(config));
 let visitor = 0;
 function client() {
   const from = `203.0.113.${++visitor}`;
-  return async <T>(method: string, path: string, body?: object | string, token?: string) => {
+  return async <T>(method: string, path: string, body?: object | string, token?: string, key?: string) => {
     const reply = await app.request(path, {
       method,
       headers: {
         "x-forwarded-for": from,
         ...(body && { "content-type": "application/json" }),
         ...(token && { authorization: `Bearer ${token}` }),
+        ...(key && { "idempotency-key": key }),
       },
       body: typeof body === "string" ? body : body && JSON.stringify(body),
     });
@@ -58,6 +59,20 @@ test("signing in opens an account with a name and links of its own", async () =>
   assert.equal((await call("DELETE", `/v1/me/links/${made.json.id}`, undefined, token)).status, 200);
   const { json: seen } = await call<OwnPayLink>("GET", `/v1/links/${made.json.id}`);
   assert.deepEqual([seen.open, seen.owner.name, "total" in seen], [false, "ada", false], "strangers do not see what came in");
+});
+
+test("a request that comes twice is done once", async () => {
+  const call = client();
+  const [ada, ben] = [await signIn(call), await signIn(call)];
+  const make = (key: string, { token } = ada) => call<OwnPayLink>("POST", "/v1/me/links", { title: "Logo" }, token, key);
+
+  const [first, repeat] = await Promise.all([make("a"), make("a")]);
+  assert.equal(first.status, 201);
+  assert.deepEqual([repeat, await make("a")], [first, first], "at the same time, and later");
+  const others = [await make("b"), await make("a", ben)];
+  assert.ok(others.every(({ status, json }) => status === 201 && json.id !== first.json.id), "another key, and another person");
+  const { json: links } = await call<OwnPayLink[]>("GET", "/v1/me/links", undefined, ada.token);
+  assert.equal(links.length, 2);
 });
 
 test("a refusal says what is wrong", async () => {

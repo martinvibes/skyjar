@@ -37,7 +37,7 @@ export function MyAddress({ account }: { account: Account }) {
       code: address,
       look: "font-mono text-[14px] leading-[21px]",
       note: "For USDC that is on Stellar already. It arrives without a fee.",
-      limit: status?.network === "testnet" ? "This is Stellar's test network. Only our test USDC arrives, so do not send real money." : null,
+      limit: "This is Stellar's test network. Only our test USDC arrives, so do not send real money.",
     },
   }[road];
 
@@ -49,7 +49,7 @@ export function MyAddress({ account }: { account: Account }) {
         <p className={`mx-auto mt-5 max-w-[340px] break-all ${way.look}`}>{way.text}</p>
         <p className="mx-auto mt-1.5 max-w-[340px] text-[15px] leading-[22px] text-pewter">{way.note}</p>
         <CopyButton text={way.text} label="Copy the address" look="solid" className="mt-6 w-full" />
-        {way.limit ? <p className="mx-auto mt-4 max-w-[340px] text-[13.5px] leading-5 text-ash">{way.limit}</p> : null}
+        <p className="mx-auto mt-4 max-w-[340px] text-[13.5px] leading-5 text-ash">{way.limit}</p>
       </div>
     </div>
   );

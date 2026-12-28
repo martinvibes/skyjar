@@ -4,7 +4,7 @@ import { z } from "zod";
 import { showPayment } from "../flows/payments";
 import { readUsdc } from "../flows/recipients";
 import type { Services } from "../services";
-import { field, limit, readBody } from "./http";
+import { field, limit, once, readBody } from "./http";
 
 const RECENT = "ORDER BY created_at DESC LIMIT 100";
 
@@ -61,7 +61,7 @@ export function peopleRoutes({ chain, sessions, names, links, wallets, incomings
     })
 
     .get("/me/links", (c) => c.json(links.of(signedIn(c))))
-    .post("/me/links", limit(60), async (c) => {
+    .post("/me/links", limit(60), once(), async (c) => {
       const me = signedIn(c);
       const wanted = await readBody(c, z.object({ title: z.string(), usdc: field.usdc, once: z.boolean().default(false) }));
       return c.json(links.create(me, { ...wanted, usdc: wanted.usdc ? readUsdc(wanted.usdc) : null }), 201);

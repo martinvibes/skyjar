@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { conflict, notFound } from "../errors";
 import type { Services } from "../services";
-import { field, limit, readBody } from "./http";
+import { field, limit, once, readBody } from "./http";
 
 const GIFT = 100n * STROOPS_PER_USDC;
 /** Nobody needs more test money than this. */
@@ -17,7 +17,7 @@ export function sandboxRoutes({ chain, wallets, rates, testWallet, paidPrice }: 
   };
 
   return new Hono()
-    .post("/usdc", limit(60), async (c) => {
+    .post("/usdc", limit(60), once(), async (c) => {
       const { address } = await readBody(c, z.object({ address: field.account }));
       if (!(await wallets.canHoldUsdc(address))) throw conflict("Open the wallet first.");
       if ((await chain.contract.balance(address)) >= ENOUGH) throw conflict("You have plenty of test USDC already.");

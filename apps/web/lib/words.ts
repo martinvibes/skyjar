@@ -179,9 +179,8 @@ export function nameOfLightning(network: string): string {
   return names[network] ?? network;
 }
 
-/** Which wallets can pay into it. While it is a test network, that is not all of them. */
-export function whoCanPay(network?: string | null): string | null {
-  if (network === "regtest") return "This is Lightning on a private test network, so real wallets such as Cash App cannot pay it yet.";
+/** Which wallets can pay into it. It is a test network, so not all of them. */
+export function whoCanPay(network?: string | null): string {
   if (network === "signet") return "This is Lightning on Mutinynet, a public test network. Use a wallet that is set to it.";
-  return null;
+  return "This is Lightning on a test network, so real wallets such as Cash App cannot pay it yet.";
 }

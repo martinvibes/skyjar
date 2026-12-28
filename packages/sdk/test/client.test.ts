@@ -60,6 +60,18 @@ test("stops following something that does not exist, or a server that is gone", 
   assert.ok(asked.length > 100, `asked ${asked.length} times`);
 });
 
+test("gives every request a key of its own, so that a repeat of it can be told from a new one", async (t) => {
+  const keys: (string | null)[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, { headers }: RequestInit) => {
+    keys.push(new Headers(headers).get("idempotency-key"));
+    return Response.json({});
+  });
+  await skyjar.sandbox.usdc();
+  await skyjar.sandbox.usdc();
+  assert.match(keys.join(" "), /^[0-9a-f]{32} [0-9a-f]{32}$/);
+  assert.notEqual(keys[0], keys[1]);
+});
+
 test("never pays more than it was told, or another invoice than the one it was given", async (t) => {
   const offer = (payment: Partial<Payment>) =>
     t.mock.method(globalThis, "fetch", async () => Response.json({ payment: { ...paying, ...payment }, sign: {} }));

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { badRequest } from "../errors";
 import { showPayment } from "../flows/payments";
 import type { Services } from "../services";
-import { field, limit, readBody } from "./http";
+import { field, limit, once, readBody } from "./http";
 
 /** Sending and receiving. None of it needs a sign-in: a payment is its payer's signature. */
 export function moneyRoutes({ chain, recipients, payments, incomings, links, testWallet }: Services) {
@@ -25,7 +25,7 @@ export function moneyRoutes({ chain, recipients, payments, incomings, links, tes
       return c.json(recipient);
     })
 
-    .post("/payments", limit(60), async (c) => {
+    .post("/payments", limit(60), once(), async (c) => {
       const request = await readBody(
         c,
         z.object({
@@ -50,7 +50,7 @@ export function moneyRoutes({ chain, recipients, payments, incomings, links, tes
       return c.json(showPayment(payments.submit(c.req.param("id"), entry), chain.address));
     })
 
-    .post("/invoices", limit(60), async (c) => {
+    .post("/invoices", limit(60), once(), async (c) => {
       const request = await readBody(
         c,
         z.object({
@@ -68,7 +68,7 @@ export function moneyRoutes({ chain, recipients, payments, incomings, links, tes
     .get("/invoices/:hash", (c) => c.json(incomings.show(incomings.get(c.req.param("hash")))))
 
     .get("/links/:id", (c) => c.json(links.view(c.req.param("id"))))
-    .post("/links/:id/invoices", limit(60), async (c) => {
+    .post("/links/:id/invoices", limit(60), once(), async (c) => {
       const { usdc } = await readBody(c, z.object({ usdc: field.usdc }));
       const link = links.open(c.req.param("id"));
       const row = await incomings.create({

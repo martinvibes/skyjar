@@ -87,6 +87,13 @@ GET  /v1/payments/:id         → { "state": "locked" … "paid" … "settled", 
           The answer comes once the contract holds the USDC. Without <code>locked</code> it comes at once and has <code>terms</code>, which you need to
           take the money from the deposit of a provider that cheats.
         </p>
+
+        <h2>Ask twice, get it once</h2>
+        <p>
+          When a connection drops, you can&rsquo;t know if your request arrived. Put an <code>Idempotency-Key</code> of your own on a <code>POST</code>{" "}
+          that makes something. Send it again with the same key within five minutes, and you get the first reply instead of a second one of whatever it
+          made. The SDK does this by itself. A signature needs no key, because a payment that is signed twice is made once.
+        </p>
       </div>
 
       <div className="docs-prose mt-8">

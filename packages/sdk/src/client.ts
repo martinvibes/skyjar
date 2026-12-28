@@ -12,7 +12,7 @@ import type {
   Status,
 } from "./api";
 import { StrKey } from "@stellar/stellar-sdk";
-import { toBase64 } from "./bytes";
+import { toBase64, toHex } from "./bytes";
 import { calls, type Call } from "./calls";
 import { checkOpening, checkPayingStraight, checkReceiving } from "./checks";
 import { invoiceIn, unwrapCode } from "./codes";
@@ -267,7 +267,8 @@ export class Skyjar {
     const reply = await fetch(this.apiUrl + path, {
       method,
       headers: {
-        ...(body && { "content-type": "application/json" }),
+        // Browsers send a request again when a connection goes silent. The key shows that it is the same one.
+        ...(body && { "content-type": "application/json", "idempotency-key": newKey() }),
         ...(this.token && { authorization: `Bearer ${this.token}` }),
       },
       body: body && JSON.stringify(body),
@@ -282,6 +283,10 @@ export class Skyjar {
       json.error?.message ?? "Skyjar did not answer. Try again in a moment.",
     );
   }
+}
+
+function newKey(): string {
+  return toHex(crypto.getRandomValues(new Uint8Array(16)));
 }
 
 export interface TestPayment {
