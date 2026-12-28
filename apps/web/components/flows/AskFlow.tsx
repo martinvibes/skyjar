@@ -2,13 +2,13 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Flight } from "@/components/flows/Flight";
 import { useFlows, useMember } from "@/components/flows/FlowsProvider";
 import { InvoiceCode } from "@/components/money/InvoiceCode";
 import { TransferView } from "@/components/money/TransferView";
 import { useInvoice } from "@/components/money/useInvoice";
-import { useOnScreen } from "@/components/session/MoneyProvider";
+import { useMoney, useOnScreen } from "@/components/session/MoneyProvider";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Choice } from "@/components/ui/Choice";
@@ -31,6 +31,7 @@ type Way = keyof typeof WAYS;
 /** Ask for one payment of a set amount, and watch it come in. */
 export default function AskFlow() {
   const { skyjar, open: openAccount } = useMember();
+  const { refresh } = useMoney();
   const { open, close } = useFlows();
   const { data: status } = useStatus();
   const [invoice, setInvoice] = useInvoice(skyjar);
@@ -42,6 +43,12 @@ export default function AskFlow() {
   const limits = { most: status?.maxPayment };
   const { form, attempt, problem, submit } = useForm({ amount: problemWithAmount(amount, limits) });
   useOnScreen(invoice?.hash ?? null, invoice !== null && hasEnded(invoice));
+
+  // The balance behind the sheet moves when the payment does.
+  const state = invoice?.state;
+  useEffect(() => {
+    if (state) void refresh();
+  }, [state, refresh]);
 
   async function ask() {
     setMaking(true);

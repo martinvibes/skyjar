@@ -64,6 +64,11 @@ const ENDED: ReadonlySet<string> = new Set<Transfer["state"]>([
 
 export const hasEnded = ({ state }: { state: string }): boolean => ENDED.has(state);
 
+/** The money is where it was meant to go. */
+const ARRIVED: ReadonlySet<string> = new Set<Transfer["state"]>(["paid", "delivered", "settled"]);
+
+export const hasArrived = ({ state }: { state: string }): boolean => ARRIVED.has(state);
+
 /** Something is happening to it right now. An invoice nobody has paid yet can wait. */
 export const isMoving = (transfer: Transfer): boolean => !hasEnded(transfer) && transfer.state !== "waiting";
 

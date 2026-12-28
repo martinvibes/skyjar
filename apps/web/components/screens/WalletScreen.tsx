@@ -14,7 +14,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { Card, Glow, RowButton } from "@/components/ui/Page";
 import { usdcOf } from "@/lib/format";
 import { hueOf } from "@/lib/places";
-import type { Transfer } from "@/lib/words";
+import { hasArrived, type Transfer } from "@/lib/words";
 
 export function WalletScreen() {
   const { status, member } = useSession();
@@ -135,7 +135,7 @@ function Tour() {
       hue: hueOf("send"),
       title: "Pay a shop on Lightning",
       note: "It only takes bitcoin. You pay in dollars.",
-      done: ({ type, state, ...rest }) => type === "payment" && "kind" in rest && rest.kind === "lightning" && state === "settled",
+      done: (transfer) => transfer.type === "payment" && transfer.kind === "lightning" && hasArrived(transfer),
       go: () => open("send", { draft: SHOP }),
     },
     {
@@ -143,7 +143,7 @@ function Tour() {
       hue: hueOf("receive"),
       title: "Get paid in bitcoin",
       note: "Someone sends sats, and you get dollars.",
-      done: ({ type, state }) => type === "incoming" && state === "settled",
+      done: (transfer) => transfer.type === "incoming" && hasArrived(transfer),
       go: () => open("ask"),
     },
     {
